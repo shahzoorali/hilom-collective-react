@@ -71,6 +71,16 @@ export function text(
  */
 export function serverError(context: string, err: unknown): APIGatewayProxyResultV2 {
   console.error(`[${context}]`, forLog(err));
+  // PayMongo refusing to open a checkout is not a bug in the request: the
+  // account or its keys are unavailable, and the buyer can do nothing but
+  // wait. Matched by name so http.ts need not import the payments module.
+  // Every checkout handler funnels through here, so one branch covers them.
+  if (err instanceof Error && err.name === 'PayMongoError') {
+    return json(503, {
+      error:
+        'Payments are temporarily unavailable, so we cannot take your booking right now. Nothing has been charged. Please try again later or contact us.',
+    });
+  }
   return json(500, { error: 'Internal server error' });
 }
 
