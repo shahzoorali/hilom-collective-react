@@ -22,6 +22,7 @@ import Blog from './pages/Blog';
 import BlogPost from './pages/BlogPost';
 import { HelpHub, HelpCategory, HelpArticle, HelpSearch } from './pages/Help';
 import PrivacyPolicy from './pages/PrivacyPolicy';
+import { Terms, RefundPolicy, Contact } from './pages/LegalPages';
 
 /**
  * The admin is lazy-loaded because it pulls in Puck, which is far larger than
@@ -133,6 +134,14 @@ export default function App() {
                   path="/privacy-policy"
                   element={<CmsOrFallback slug="privacy-policy" fallback={<PrivacyPolicy />} />}
                 />
+                {/* Same arrangement as the privacy policy: a published CMS page
+                    of the slug wins, otherwise the JSX in LegalPages. */}
+                <Route path="/terms" element={<CmsOrFallback slug="terms" fallback={<Terms />} />} />
+                <Route
+                  path="/refund-policy"
+                  element={<CmsOrFallback slug="refund-policy" fallback={<RefundPolicy />} />}
+                />
+                <Route path="/contact" element={<CmsOrFallback slug="contact" fallback={<Contact />} />} />
                 <Route path="/blog" element={<Blog />} />
                 <Route path="/blog/category/:categorySlug" element={<Blog />} />
                 <Route path="/blog/:slug" element={<BlogPost />} />

@@ -71,7 +71,7 @@ export const DEFAULT_FOOTER: FooterSettings = {
       type: 'contact',
       title: 'Get in touch',
       email: 'kumusta@hilomcollective.com',
-      address: 'Metro Manila, Philippines',
+      address: 'B1 L22 Genesis Ave. Juana 6, Brgy. San Francisco, 4024 Biñan, Laguna, Philippines',
       socials: [
         link('f', 'https://www.facebook.com/hilomcollective', 'blank'),
         link('ig', 'https://www.instagram.com/hilomcollective/', 'blank'),
@@ -89,6 +89,19 @@ export const DEFAULT_FOOTER: FooterSettings = {
         link('Facilitators', '/facilitators'),
         link('Events', '/events'),
         link('Journal', '/blog'),
+      ],
+    },
+    // Payment-provider verification needs these visible on every page, so they
+    // are fixed here rather than left to an editable menu someone could empty.
+    {
+      id: 'legal',
+      type: 'links',
+      title: 'Legal',
+      links: [
+        link('Terms and Conditions', '/terms'),
+        link('Refund & Cancellation', '/refund-policy'),
+        link('Privacy Policy', '/privacy-policy'),
+        link('Contact', '/contact'),
       ],
     },
     // The legal and platform links, which stayed a menu on purpose: they are
