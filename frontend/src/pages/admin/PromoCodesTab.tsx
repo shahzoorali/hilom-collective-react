@@ -6,6 +6,7 @@ import {
   adminDeletePromoCode,
   type AdminPromoCode,
 } from '../../lib/api';
+import { adminListEvents, type AdminEvent } from '../../lib/cms';
 import { money } from '../../components/Layout';
 import { adminConfirm, adminToast } from './ui/feedback';
 import { DataTable, downloadCsv, type Column } from './ui/DataTable';
@@ -27,6 +28,24 @@ function describeDiscount(p: AdminPromoCode): string {
   return p.discount_type === 'percent' ? `${p.discount_value}% off` : `${money(p.discount_value)} off`;
 }
 
+function notStarted(p: AdminPromoCode): boolean {
+  return Boolean(p.starts_at && new Date(p.starts_at).getTime() > Date.now());
+}
+
+function usedUp(p: AdminPromoCode): boolean {
+  return p.max_redemptions != null && (p.redemptions ?? 0) >= p.max_redemptions;
+}
+
+function usageText(p: AdminPromoCode): string {
+  const used = p.redemptions ?? 0;
+  return p.max_redemptions != null ? `${used} / ${p.max_redemptions}` : `${used}`;
+}
+
+/** yyyy-mm-dd for a date input, from an ISO instant (Manila day). */
+function toDateInput(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) : '';
+}
+
 function isExpired(p: AdminPromoCode): boolean {
   return Boolean(p.expires_at && new Date(p.expires_at).getTime() < Date.now());
 }
@@ -45,10 +64,39 @@ interface FormState {
   label: string;
   discountType: 'percent' | 'fixed';
   discountValue: string;
+  startsAt: string;
   expiresAt: string;
+  maxRedemptions: string;
+  appliesToEvents: boolean;
+  /** Empty = every event. */
+  eventIds: string[];
 }
 
-const EMPTY_FORM: FormState = { code: '', label: '', discountType: 'percent', discountValue: '', expiresAt: '' };
+const EMPTY_FORM: FormState = {
+  code: '',
+  label: '',
+  discountType: 'percent',
+  discountValue: '',
+  startsAt: '',
+  expiresAt: '',
+  maxRedemptions: '',
+  appliesToEvents: false,
+  eventIds: [],
+};
+
+function formFrom(p: AdminPromoCode): FormState {
+  return {
+    code: p.code,
+    label: p.label ?? '',
+    discountType: p.discount_type,
+    discountValue: String(p.discount_type === 'fixed' ? p.discount_value / 100 : p.discount_value),
+    startsAt: toDateInput(p.starts_at),
+    expiresAt: toDateInput(p.expires_at),
+    maxRedemptions: p.max_redemptions != null ? String(p.max_redemptions) : '',
+    appliesToEvents: p.applies_to_events,
+    eventIds: p.event_ids ?? [],
+  };
+}
 
 export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
   const [codes, setCodes] = useState<AdminPromoCode[] | null>(null);
@@ -56,6 +104,9 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formOpen, setFormOpen] = useState(false);
+  /** Set when the form is editing an existing code rather than creating one. */
+  const [editing, setEditing] = useState<AdminPromoCode | null>(null);
+  const [events, setEvents] = useState<AdminEvent[]>([]);
 
   async function load() {
     setError(null);
@@ -67,6 +118,15 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
   }
 
   useEffect(() => {
+    // For scoping a code to particular events. Upcoming first; a failure only
+    // hides the picker.
+    adminListEvents(adminKey)
+      .then((list) =>
+        setEvents(
+          [...list].sort((a, b) => String(b.starts_at ?? '').localeCompare(String(a.starts_at ?? ''))),
+        ),
+      )
+      .catch(() => setEvents([]));
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -84,19 +144,39 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
       return setError('A percent discount must be between 1 and 100');
     }
     if (discountValue <= 0) return setError('Discount must be more than zero');
+    const maxRedemptions = form.maxRedemptions.trim() ? Number(form.maxRedemptions.trim()) : null;
+    if (maxRedemptions !== null && (!Number.isInteger(maxRedemptions) || maxRedemptions < 1)) {
+      return setError('Uses limit must be a whole number of at least 1, or blank for unlimited');
+    }
+    if (form.startsAt && form.expiresAt && form.startsAt >= form.expiresAt) {
+      return setError('The start date must be before the expiry date');
+    }
+
+    // Dates are Manila days: valid from the start of the start day to the end
+    // of the expiry day.
+    const fields = {
+      code: form.code.trim(),
+      discount_type: form.discountType,
+      // Fixed discounts are entered in pesos here, stored in centavos everywhere else.
+      discount_value: form.discountType === 'fixed' ? Math.round(discountValue * 100) : discountValue,
+      starts_at: form.startsAt ? new Date(`${form.startsAt}T00:00:00+08:00`).toISOString() : null,
+      expires_at: form.expiresAt ? new Date(`${form.expiresAt}T23:59:59+08:00`).toISOString() : null,
+      max_redemptions: maxRedemptions,
+      applies_to_events: form.appliesToEvents,
+      event_ids: form.appliesToEvents && form.eventIds.length > 0 ? form.eventIds : null,
+    };
 
     setBusy(true);
     try {
-      await adminCreatePromoCode(adminKey, {
-        code: form.code.trim(),
-        label: form.label.trim() || undefined,
-        discount_type: form.discountType,
-        // Fixed discounts are entered in pesos here, stored in centavos everywhere else.
-        discount_value: form.discountType === 'fixed' ? Math.round(discountValue * 100) : discountValue,
-        expires_at: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
-      });
-      adminToast.success(`Created ${form.code.trim().toUpperCase()}`);
+      if (editing) {
+        await adminUpdatePromoCode(adminKey, editing.id, { ...fields, label: form.label.trim() || null });
+        adminToast.success(`Saved ${fields.code.toUpperCase()}`);
+      } else {
+        await adminCreatePromoCode(adminKey, { ...fields, label: form.label.trim() || undefined });
+        adminToast.success(`Created ${fields.code.toUpperCase()}`);
+      }
       setForm(EMPTY_FORM);
+      setEditing(null);
       setFormOpen(false);
       await load();
     } catch (e) {
@@ -241,10 +321,16 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
     {
       key: 'status',
       header: 'Status',
-      sortValue: (p) => (isExpired(p) ? 'expired' : p.is_active ? 'active' : 'inactive'),
+      sortValue: (p) => (isExpired(p) ? 'expired' : usedUp(p) ? 'used up' : notStarted(p) ? 'scheduled' : p.is_active ? 'active' : 'inactive'),
       render: (p) =>
         isExpired(p) ? (
           <span className="pill pill-bad">expired</span>
+        ) : usedUp(p) ? (
+          <span className="pill pill-bad">used up</span>
+        ) : notStarted(p) ? (
+          <span className="pill pill-warn" title={`Starts ${toDateInput(p.starts_at)}`}>
+            starts {toDateInput(p.starts_at)}
+          </span>
         ) : p.is_active ? (
           <span className="pill pill-ok">active</span>
         ) : (
@@ -255,16 +341,30 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
       key: 'events',
       header: 'Events',
       sortValue: (p) => (p.applies_to_events ? 1 : 0),
-      csv: (p) => (p.applies_to_events ? 'yes' : 'no'),
+      csv: (p) => (!p.applies_to_events ? 'no' : p.event_ids ? `${p.event_ids.length} events` : 'all events'),
       render: (p) => (
-        <button
-          className="btn btn-ghost small"
-          title="Whether this code also discounts event tickets (paid in full only)"
-          onClick={() => void onToggleEvents(p)}
-        >
-          {p.applies_to_events ? 'On' : 'Off'}
-        </button>
+        <span className="row" style={{ gap: '0.35rem' }}>
+          <button
+            className="btn btn-ghost small"
+            title="Whether this code also discounts event tickets (paid in full only)"
+            onClick={() => void onToggleEvents(p)}
+          >
+            {p.applies_to_events ? 'On' : 'Off'}
+          </button>
+          {p.applies_to_events && (
+            <span className="small muted" title={(p.event_ids ?? []).map((id) => events.find((e) => e.id === id)?.title ?? id).join('\n')}>
+              {p.event_ids ? `${p.event_ids.length} event${p.event_ids.length === 1 ? '' : 's'}` : 'all'}
+            </span>
+          )}
+        </span>
       ),
+    },
+    {
+      key: 'used',
+      header: 'Used',
+      sortValue: (p) => p.redemptions ?? 0,
+      csv: usageText,
+      render: (p) => <span className="small">{usageText(p)}</span>,
     },
     { key: 'expires', header: 'Expires', sortValue: (p) => p.expires_at ?? '9999', csv: (p) => p.expires_at, render: (p) => <span className="small">{expiryText(p)}</span> },
     {
@@ -281,6 +381,17 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
       align: 'right',
       render: (p) => (
         <span style={{ whiteSpace: 'nowrap' }}>
+          <button
+            className="btn btn-ghost small"
+            onClick={() => {
+              setEditing(p);
+              setForm(formFrom(p));
+              setFormOpen(true);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            Edit
+          </button>{' '}
           <button className="btn btn-ghost small" onClick={() => void onToggleActive(p)}>
             {p.is_active ? 'Deactivate' : 'Activate'}
           </button>{' '}
@@ -305,7 +416,14 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
           <button type="button" className="btn btn-ghost small" onClick={() => void bulkGenerate()} disabled={busy}>
             Bulk generate…
           </button>
-          <button className="btn btn-primary small" onClick={() => setFormOpen((v) => !v)}>
+          <button
+            className="btn btn-primary small"
+            onClick={() => {
+              setFormOpen((v) => !v);
+              setEditing(null);
+              setForm(EMPTY_FORM);
+            }}
+          >
             {formOpen ? 'Cancel' : '+ New code'}
           </button>
         </div>
@@ -348,12 +466,74 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
               {pctTooHigh && <div className="small" style={{ color: 'var(--danger-fg)' }}>Over 100% would make the course free and then some.</div>}
             </div>
             <div className="field">
+              <label htmlFor="pc-starts">Starts (optional)</label>
+              <input id="pc-starts" type="date" value={form.startsAt} onChange={(e) => setForm((f) => ({ ...f, startsAt: e.target.value }))} />
+            </div>
+            <div className="field">
               <label htmlFor="pc-expires">Expires (optional)</label>
               <input id="pc-expires" type="date" value={form.expiresAt} onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))} />
             </div>
+            <div className="field">
+              <label htmlFor="pc-max">Uses limit (optional)</label>
+              <input
+                id="pc-max"
+                inputMode="numeric"
+                value={form.maxRedemptions}
+                placeholder="Unlimited"
+                onChange={(e) => setForm((f) => ({ ...f, maxRedemptions: e.target.value }))}
+              />
+            </div>
           </div>
+
+          <div className="field" style={{ marginTop: '1rem' }}>
+            <label className="row" style={{ gap: '0.5rem', fontWeight: 'normal' }}>
+              <input
+                type="checkbox"
+                checked={form.appliesToEvents}
+                onChange={(e) => setForm((f) => ({ ...f, appliesToEvents: e.target.checked }))}
+              />
+              Also works on event tickets (paid in full)
+            </label>
+            {form.appliesToEvents && form.discountType === 'percent' && Number(form.discountValue) === 100 && (
+              <div className="small muted">100% off gives a free, complimentary place — confirmed straight away, no payment.</div>
+            )}
+          </div>
+
+          {form.appliesToEvents && (
+            <div className="field">
+              <label htmlFor="pc-events">Only these events (leave empty for every event)</label>
+              <select
+                id="pc-events"
+                multiple
+                size={Math.min(8, Math.max(3, events.length))}
+                value={form.eventIds}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, eventIds: Array.from(e.target.selectedOptions, (o) => o.value) }))
+                }
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title}
+                    {ev.starts_at ? ` — ${new Date(ev.starts_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                  </option>
+                ))}
+              </select>
+              <div className="small muted">
+                {form.eventIds.length === 0 ? 'Every event' : `${form.eventIds.length} selected`} · Ctrl/Cmd-click to pick several.
+                {form.eventIds.length > 0 && (
+                  <>
+                    {' '}
+                    <button type="button" className="btn btn-ghost small" onClick={() => setForm((f) => ({ ...f, eventIds: [] }))}>
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           <button className="btn btn-accent" type="submit" disabled={busy || pctTooHigh} style={{ marginTop: '1rem' }}>
-            {busy ? 'Creating…' : 'Create code'}
+            {busy ? 'Saving…' : editing ? `Save ${editing.code}` : 'Create code'}
           </button>
         </form>
       )}
@@ -368,7 +548,7 @@ export default function PromoCodesTab({ adminKey }: { adminKey: string }) {
           searchPlaceholder="Search code or label…"
           csvName="promo-codes"
           defaultSort={{ key: 'created', dir: 'desc' }}
-          rowClassName={(p) => (isExpired(p) || !p.is_active ? 'row-muted' : undefined)}
+          rowClassName={(p) => (isExpired(p) || usedUp(p) || !p.is_active ? 'row-muted' : undefined)}
           bulkActions={[
             { label: 'Activate', run: (rows) => setActive(rows, true) },
             { label: 'Deactivate', run: (rows) => setActive(rows, false) },

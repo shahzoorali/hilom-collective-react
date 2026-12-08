@@ -79,6 +79,15 @@ import {
   type EventRow,
 } from '../lib/event-roster.js';
 
+import {
+  TransferError,
+  eventTransferOptions,
+  parseTransferBody,
+  transferAllForEvent,
+  transferEventRegistration,
+  transfersFor,
+} from '../lib/registration-transfer.js';
+
 const conflict = (message: string) => json(409, { error: message });
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
@@ -113,6 +122,16 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     if (eventId && method === 'POST' && path.endsWith('/cancel')) {
       return await cancelEventAsAdmin(eventId, parseBody(event), actor);
     }
+    // Participant transfer / rescheduling (0080).
+    if (eventId && method === 'GET' && path.endsWith('/transfer-options')) {
+      return ok({ options: await eventTransferOptions(await getSupabase(), eventId) });
+    }
+    if (eventId && method === 'POST' && path.endsWith('/transfer-all')) {
+      const body = parseBody(event);
+      const target = String(body.targetEventId ?? '');
+      if (!target) return badRequest('Choose the date to move everyone to.');
+      return ok(await transferAllForEvent(await getSupabase(), eventId, target, parseTransferBody(body, actor)));
+    }
     if (eventId && method === 'POST' && path.endsWith('/send-join-details')) {
       return await sendJoinDetailsAsAdmin(eventId, actor);
     }
@@ -144,6 +163,13 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
       if (path.endsWith('/cancellation-decision')) {
         return await cancellationDecision(registrationId, body, actor);
       }
+      if (path.endsWith('/transfer')) {
+        const target = String(body.targetEventId ?? '');
+        if (!target) return badRequest('Choose the date to move them to.');
+        return ok(
+          await transferEventRegistration(await getSupabase(), registrationId, target, parseTransferBody(body, actor)),
+        );
+      }
       if (path.endsWith('/refund-sent')) return await refundSent(registrationId, body, actor);
       if (path.endsWith('/price-override')) return await priceOverride(registrationId, body, actor);
       if (path.endsWith('/cancel')) return await cancel(registrationId, body, actor);
@@ -164,6 +190,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     return badRequest(`Unsupported route ${method} ${path}`);
   } catch (err) {
     if (err instanceof TicketingValidationError) return badRequest(err.message);
+    if (err instanceof TransferError) return json(err.status, { error: err.message });
     return serverError('adminRegistrations', err);
   }
 }
@@ -363,6 +390,7 @@ async function registrationDetail(registrationId: string): Promise<APIGatewayPro
   return ok({
     registration: decorate(data, byRegistration.get(registrationId) ?? [], now),
     audit: audit ?? [],
+    transfers: await transfersFor(supabase, 'event', registrationId),
   });
 }
 
@@ -386,12 +414,14 @@ async function allRegistrationsCsv(
   type Row = RegistrationRow & {
     events: { title: string; starts_at: string | null } | null;
     created_at: string;
+    discount_centavos: number | null;
+    promo_codes: { code: string } | null;
   };
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE) {
     let b = supabase
       .from('event_registrations')
-      .select(`${REGISTRATION_COLUMNS}, events!inner(title, starts_at)`)
+      .select(`${REGISTRATION_COLUMNS}, discount_centavos, promo_codes(code), events!inner(title, starts_at)`)
       .order('created_at', { ascending: true })
       .range(from, from + PAGE - 1);
     if (q.all !== '1') b = b.in('status', LIVE);
@@ -417,7 +447,8 @@ async function allRegistrationsCsv(
     iso ? new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) : '';
 
   const header = [
-    'Event', 'Event date', 'Registered', 'Seat', 'Name', 'Email', 'Phone', 'Status', 'Plan', 'Buddy of', 'Paid', 'Outstanding',
+    'Event', 'Event date', 'Registered', 'Seat', 'Name', 'Email', 'Phone', 'Status', 'Plan', 'Buddy of',
+    'Promo code', 'Original price', 'Discount', 'Paid', 'Outstanding',
     ...detailKeys.map((k) => k.replace(/_/g, ' ')),
   ];
   const lines = rows.map((r) => {
@@ -434,6 +465,7 @@ async function allRegistrationsCsv(
       r.status,
       r.plan_name,
       buddyOf(r, rows),
+      ...promoCells(r),
       (paidCentavos(charges) / 100).toFixed(2),
       (outstandingCentavos(charges) / 100).toFixed(2),
       ...detailKeys.map((k) => details[k] ?? ''),
@@ -460,6 +492,20 @@ async function allRegistrationsCsv(
  * and emergency contacts, and a record that it left the system is the only
  * trace that a PII export happened at all.
  */
+/** Promo code, original price and discount columns (0062/0080). */
+function promoCells(r: {
+  total_centavos: number;
+  discount_centavos?: number | null;
+  promo_codes?: { code: string } | null;
+}): string[] {
+  const discount = r.discount_centavos ?? 0;
+  return [
+    r.promo_codes?.code ?? (discount > 0 ? '(deleted code)' : ''),
+    ((r.total_centavos + discount) / 100).toFixed(2),
+    (discount / 100).toFixed(2),
+  ];
+}
+
 /** Buddy rate (0078): the buyer's name on a partner's row, so pairs stay visible. */
 function buddyOf(r: object, rows: { id: string; registrant_name: string }[]): string {
   const leadId = (r as { covered_by_registration_id?: string | null }).covered_by_registration_id;
@@ -480,11 +526,11 @@ async function rosterCsv(eventId: string, actor: AuditActor): Promise<APIGateway
 
   const { data: registrations, error } = await supabase
     .from('event_registrations')
-    .select(REGISTRATION_COLUMNS)
+    .select(`${REGISTRATION_COLUMNS}, discount_centavos, promo_codes(code)`)
     .eq('event_id', eventId)
     .in('status', LIVE)
     .order('seat_no', { ascending: true })
-    .returns<RegistrationRow[]>();
+    .returns<(RegistrationRow & { discount_centavos: number | null; promo_codes: { code: string } | null })[]>();
   if (error) throw error;
 
   const rows = registrations ?? [];
@@ -495,7 +541,8 @@ async function rosterCsv(eventId: string, actor: AuditActor): Promise<APIGateway
   ].sort();
 
   const header = [
-    'Seat', 'Name', 'Email', 'Phone', 'Status', 'Plan', 'Buddy of', 'Paid', 'Outstanding',
+    'Seat', 'Name', 'Email', 'Phone', 'Status', 'Plan', 'Buddy of',
+    'Promo code', 'Original price', 'Discount', 'Paid', 'Outstanding',
     ...detailKeys.map((k) => k.replace(/_/g, ' ')),
   ];
 
@@ -510,6 +557,7 @@ async function rosterCsv(eventId: string, actor: AuditActor): Promise<APIGateway
       r.status,
       r.plan_name,
       buddyOf(r, rows),
+      ...promoCells(r),
       (paidCentavos(charges) / 100).toFixed(2),
       (outstandingCentavos(charges) / 100).toFixed(2),
       ...detailKeys.map((k) => details[k] ?? ''),

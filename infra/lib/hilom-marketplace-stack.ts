@@ -526,6 +526,9 @@ export class HilomMarketplaceStack extends cdk.Stack {
       // Group class registrations and their refund queue (0051).
       ['/admin/class-registrations', [GET]],
       ['/admin/class-registrations/{registrationId}/refund', [POST]],
+      // Participant transfer / rescheduling (0080).
+      ['/admin/class-registrations/{registrationId}/transfer-options', [GET]],
+      ['/admin/class-registrations/{registrationId}/transfer', [POST]],
       ['/admin/payouts', [GET, POST]],
       ['/admin/payouts/{payoutId}', [PATCH]],
     ]);
@@ -544,6 +547,9 @@ export class HilomMarketplaceStack extends cdk.Stack {
       // Cancel one date (0054, step 3) — full refund of whatever was paid,
       // shared with the facilitator's own cancel via lib/event-cancellation.ts.
       ['/admin/events/{eventId}/cancel', [POST]],
+      // Participant transfer / rescheduling (0080): options, and move everyone.
+      ['/admin/events/{eventId}/transfer-options', [GET]],
+      ['/admin/events/{eventId}/transfer-all', [POST]],
       ['/admin/audit-log', [GET]],
       ['/admin/registrations', [GET]],
       ['/admin/registrations.csv', [GET]],
@@ -553,6 +559,7 @@ export class HilomMarketplaceStack extends cdk.Stack {
       ['/admin/registrations/{registrationId}/refund-sent', [POST]],
       ['/admin/registrations/{registrationId}/price-override', [POST]],
       ['/admin/registrations/{registrationId}/nudge', [POST]],
+      ['/admin/registrations/{registrationId}/transfer', [POST]],
       ['/admin/registrations/{registrationId}/charges/{chargeId}/mark-paid', [POST]],
       ['/admin/registrations/{registrationId}/charges/{chargeId}/waive', [POST]],
       ['/admin/registrations/{registrationId}/charges/{chargeId}/void', [POST]],

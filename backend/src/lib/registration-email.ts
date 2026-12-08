@@ -1454,3 +1454,99 @@ export async function sendBuddyConfirmed(input: {
     invite ? [invite] : undefined,
   );
 }
+
+/**
+ * Admin moved this place to another date (0080, "Participant Transfer /
+ * Rescheduling"). Carries the calendar invite for the new date under the same
+ * UID with a higher sequence, so the old calendar entry is updated in place.
+ */
+export async function sendRegistrationTransferred(input: {
+  to: string;
+  registrantName: string;
+  registrationId: string;
+  /** "Title — when" of the date they were on, from eventLabel(). */
+  fromLabel: string;
+  event: EmailEvent;
+}): Promise<void> {
+  const { event } = input;
+  const heading = `Your place has moved: ${event.title}`;
+
+  const body =
+    p(
+      `Hi ${escapeHtml(input.registrantName)}, we have moved your place from ` +
+        `${escapeHtml(input.fromLabel)} to the date below. ` +
+        'Your payment carries over — there is nothing to pay again.',
+    ) +
+    details([
+      { label: 'Event', value: escapeHtml(event.title) },
+      { label: 'When', value: escapeHtml(whenEvent(event)) },
+      ...(event.location ? [{ label: 'Where', value: escapeHtml(event.location) }] : []),
+    ]) +
+    (event.venue_details ? p(escapeHtml(event.venue_details)) : '') +
+    joinBlock(event) +
+    note('The calendar invite attached replaces the old one. If the new date does not work for you, reply to this email.') +
+    button('View your registration', registrationUrl(input.registrationId));
+
+  const invite = registrationInvite({
+    registrationId: input.registrationId,
+    event,
+    attendeeEmail: input.to,
+    attendeeName: input.registrantName,
+    sequence: Math.floor(Date.now() / 1000),
+  });
+
+  await send(
+    input.to,
+    heading,
+    renderText(heading, [
+      `Hi ${input.registrantName}, we have moved your place from ${input.fromLabel} to:`,
+      '',
+      event.title,
+      `When: ${whenEvent(event)}`,
+      ...(event.location ? [`Where: ${event.location}`] : []),
+      ...joinLines(event),
+      '',
+      'Your payment carries over — there is nothing to pay again.',
+      registrationUrl(input.registrationId),
+    ]),
+    renderEmail({ preheader: `New date: ${whenEvent(event)}.`, heading, body }),
+    invite ? [invite] : undefined,
+  );
+}
+
+/** Tells a host (or admin) that participants were moved between dates (0080). */
+export async function sendTransferHostAlert(input: {
+  to: string;
+  hostName: string;
+  names: string[];
+  fromLabel: string;
+  toLabel: string;
+  reason: string;
+}): Promise<void> {
+  const who = input.names.join(', ');
+  const heading = `Participant${input.names.length === 1 ? '' : 's'} moved to ${input.toLabel}`;
+  const body =
+    p(`Hi ${escapeHtml(input.hostName)}, Hilom has moved ${escapeHtml(who)} to a different date.`) +
+    details([
+      { label: 'From', value: escapeHtml(input.fromLabel) },
+      { label: 'To', value: escapeHtml(input.toLabel) },
+      { label: 'Reason', value: escapeHtml(input.reason) },
+    ]) +
+    note('Your roster for both dates is already updated. Their payment carried over.');
+  await send(
+    input.to,
+    heading,
+    renderText(heading, [
+      `Hi ${input.hostName}, Hilom has moved ${who} to a different date.`,
+      `From: ${input.fromLabel}`,
+      `To: ${input.toLabel}`,
+      `Reason: ${input.reason}`,
+    ]),
+    renderEmail({ heading, body }),
+  );
+}
+
+/** "Title — when" for a transfer notice. */
+export function eventLabel(event: EmailEvent): string {
+  return `${event.title} — ${whenEvent(event)}`;
+}

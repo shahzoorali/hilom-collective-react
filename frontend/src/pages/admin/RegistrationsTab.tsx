@@ -30,6 +30,10 @@ import {
   adminMarkRefundSent,
   adminOverridePrice,
   adminActor,
+  adminEventTransferOptions,
+  adminTransferRegistration,
+  adminTransferAllForEvent,
+  type TransferLogEntry,
   type AdminEvent,
   type AdminRegistration,
   type AdminCharge,
@@ -41,6 +45,7 @@ import {
 } from '../../lib/cms';
 import WaitlistPanel from '../../components/WaitlistPanel';
 import { adminConfirm } from './ui/feedback';
+import TransferPanel from './TransferPanel';
 
 type Filter = 'attention' | 'overdue' | 'all' | 'confirmed' | 'cancelled';
 
@@ -89,6 +94,7 @@ export default function RegistrationsTab({ adminKey }: { adminKey: string }) {
   const [showReleased, setShowReleased] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [moveAllOpen, setMoveAllOpen] = useState(false);
 
   // Only ticketed events have a roster; a listing-only event has nothing here.
   useEffect(() => {
@@ -206,6 +212,17 @@ export default function RegistrationsTab({ adminKey }: { adminKey: string }) {
             Export roster (CSV)
           </a>
         )}
+        {eventId && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '6px 12px' }}
+            title="Event postponed? Move every held or confirmed place to another date"
+            onClick={() => setMoveAllOpen((v) => !v)}
+          >
+            Move everyone to another date…
+          </button>
+        )}
         {!eventId && (
           <button
             type="button"
@@ -221,6 +238,22 @@ export default function RegistrationsTab({ adminKey }: { adminKey: string }) {
 
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
+
+      {eventId && moveAllOpen && (
+        <TransferPanel
+          key={eventId}
+          title={`Move everyone on ${events.find((e) => e.id === eventId)?.title ?? 'this date'} to another date`}
+          people={(registrations ?? []).filter((r) => r.status === 'pending_payment' || r.status === 'confirmed').length}
+          loadOptions={() => adminEventTransferOptions(adminKey, eventId)}
+          onSubmit={(targetEventId, body) => adminTransferAllForEvent(adminKey, eventId, { ...body, targetEventId })}
+          onDone={(message) => {
+            setMoveAllOpen(false);
+            flash(message);
+            void load();
+          }}
+          onCancel={() => setMoveAllOpen(false)}
+        />
+      )}
 
       {money_ && <MoneySummary money={money_} />}
 
@@ -352,14 +385,23 @@ function RegistrationRow({
   onError: (message: string) => void;
 }) {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [transfers, setTransfers] = useState<TransferLogEntry[]>([]);
+  const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     adminGetRegistration(adminKey, r.id)
-      .then((res) => setAudit(res.audit))
+      .then((res) => {
+        setAudit(res.audit);
+        setTransfers(res.transfers ?? []);
+      })
       .catch(() => setAudit([]));
   }, [open, adminKey, r.id]);
+
+  // A buddy's place moves with the person who paid (0078).
+  const isBuddyPartner = Boolean((r as { covered_by_registration_id?: string | null }).covered_by_registration_id);
+  const canMove = (r.status === 'pending_payment' || r.status === 'confirmed') && !isBuddyPartner;
 
   async function run(label: string, fn: () => Promise<unknown>) {
     setBusy(true);
@@ -584,7 +626,29 @@ function RegistrationRow({
             </tbody>
           </table>
 
+          {moving && (
+            <TransferPanel
+              title={`Move ${r.registrant_name} to another date`}
+              loadOptions={() => adminEventTransferOptions(adminKey, r.event_id)}
+              onSubmit={(targetEventId, body) => adminTransferRegistration(adminKey, r.id, { ...body, targetEventId })}
+              onDone={(message) => {
+                setMoving(false);
+                onChanged(message);
+              }}
+              onCancel={() => setMoving(false)}
+              currency={r.currency}
+            />
+          )}
+
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {canMove && !moving && (
+              <button type="button" className="btn btn-ghost small" disabled={busy} onClick={() => setMoving(true)}>
+                Move to another date
+              </button>
+            )}
+            {isBuddyPartner && (
+              <span className="small muted">Buddy place — moves with the person who paid.</span>
+            )}
             {r.outstandingCentavos > 0 && r.status !== 'cancelled' && (
               <button
                 type="button"
@@ -706,6 +770,22 @@ function RegistrationRow({
                 </>
               )}
             </p>
+          )}
+
+          {transfers.length > 0 && (
+            <div className="small" style={{ marginTop: 10 }}>
+              <strong>Transfers</strong>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                {transfers.map((t) => (
+                  <li key={t.id}>
+                    {manilaDate(t.created_at)} by {t.actor}: seat #{t.from_seat ?? '—'} → #{t.to_seat ?? '—'} — {t.reason}
+                    {t.capacity_overridden && ' (over capacity)'}
+                    {t.price_difference_centavos !== 0 &&
+                      ` · price difference ${money(t.price_difference_centavos, r.currency)}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           <AuditTrail entries={audit} />

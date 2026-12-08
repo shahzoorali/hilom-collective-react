@@ -271,6 +271,47 @@ export async function applyChargePayment(
 }
 
 /**
+ * Sends the emails for a complimentary place (0080): a 100% promo code, which
+ * claim_event_seat confirms on the spot with no charges. Same emails a paid
+ * confirmation sends — attendee, admin, host — with ₱0 and the code standing
+ * in for the receipt number. Nothing is paid, so there is no host split.
+ *
+ * Never throws: the place is already confirmed, and an email that failed must
+ * not turn that into an error page.
+ */
+export async function confirmComplimentaryRegistration(registrationId: string, code: string): Promise<void> {
+  try {
+    const supabase = await getSupabase();
+    const { data: registration, error } = await supabase
+      .from('event_registrations')
+      .select(REGISTRATION_COLUMNS)
+      .eq('id', registrationId)
+      .maybeSingle<RegistrationRow>();
+    if (error) throw error;
+    if (!registration || registration.status !== 'confirmed') return;
+
+    const charge: ChargeRow = {
+      id: registrationId,
+      registration_id: registrationId,
+      event_id: registration.event_id,
+      seq: 1,
+      label: `Complimentary (${code})`,
+      is_deposit: true,
+      amount_centavos: 0,
+      currency: registration.currency,
+      due_at: new Date().toISOString(),
+      status: 'paid',
+      paymongo_payment_id: null,
+      receipt_no: null,
+      supersedes: null,
+    };
+    await notify(supabase, registration, charge, `Complimentary — code ${code}`, true);
+  } catch (err) {
+    console.error('[registration-fulfillment] complimentary confirmation emails failed', { registrationId, err });
+  }
+}
+
+/**
  * Records what the host earned from a charge that has just been paid (0054).
  *
  * Only reached by the delivery that won the compare-and-set above, so this

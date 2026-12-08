@@ -711,12 +711,18 @@ export default function EventRegister() {
                       {promoChecking ? 'Checking…' : 'Apply'}
                     </button>
                   </div>
-                  {promo && (
+                  {promo && promo.finalAmountCentavos <= 0 ? (
+                    // A 100% code (0080): a complimentary place, no payment step.
+                    <small>
+                      {promo.code}: <strong>complimentary place</strong> — no payment needed. Your place is confirmed as
+                      soon as you register.
+                    </small>
+                  ) : promo ? (
                     <small>
                       {promo.code}: −{money(promo.discountCentavos, promo.currency)}, you pay{' '}
                       <strong>{money(promo.finalAmountCentavos, promo.currency)}</strong>
                     </small>
-                  )}
+                  ) : null}
                   {promoError && <small style={{ color: 'var(--danger-fg, #b3261e)' }}>{promoError}</small>}
                 </div>
               )}

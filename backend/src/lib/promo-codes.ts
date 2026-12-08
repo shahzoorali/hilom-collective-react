@@ -26,6 +26,9 @@ interface PromoCodeRow {
   is_active: boolean;
   expires_at: string | null;
   applies_to_events: boolean;
+  starts_at: string | null;
+  max_redemptions: number | null;
+  event_ids: string[] | null;
 }
 
 export interface ResolvedPromoCode {
@@ -39,14 +42,14 @@ export async function resolvePromoCode(
   supabase: SupabaseClient,
   rawCode: string,
   amountCentavos: number,
-  options: { forEvent?: boolean } = {},
+  options: { forEvent?: boolean; eventId?: string } = {},
 ): Promise<ResolvedPromoCode> {
   const code = rawCode.trim().toUpperCase();
   if (!code) throw new PromoCodeError('Enter a promo code');
 
   const { data: promo, error } = await supabase
     .from('promo_codes')
-    .select('id, code, discount_type, discount_value, is_active, expires_at, applies_to_events')
+    .select('id, code, discount_type, discount_value, is_active, expires_at, applies_to_events, starts_at, max_redemptions, event_ids')
     .eq('code', code)
     .maybeSingle<PromoCodeRow>();
   if (error) throw error;
@@ -58,6 +61,22 @@ export async function resolvePromoCode(
   }
   if (promo.expires_at && new Date(promo.expires_at).getTime() < Date.now()) {
     throw new PromoCodeError('That promo code has expired');
+  }
+  // 0080: a start date, a scope of particular events, and a use limit.
+  if (promo.starts_at && new Date(promo.starts_at).getTime() > Date.now()) {
+    throw new PromoCodeError('That promo code is not active yet');
+  }
+  if (options.forEvent && options.eventId && promo.event_ids && !promo.event_ids.includes(options.eventId)) {
+    throw new PromoCodeError('That promo code is not valid for this event');
+  }
+  if (promo.max_redemptions != null) {
+    const { data: used, error: usedError } = await supabase.rpc('promo_code_redemptions', {
+      p_promo_code_id: promo.id,
+    });
+    if (usedError) throw usedError;
+    if (Number(used ?? 0) >= promo.max_redemptions) {
+      throw new PromoCodeError('That promo code has been fully redeemed');
+    }
   }
 
   const discountCentavos =

@@ -1081,7 +1081,7 @@ export const adminListRegistrations = (adminKey: string, params: Record<string, 
 };
 
 export const adminGetRegistration = (adminKey: string, registrationId: string) =>
-  apiFetch<{ registration: AdminRegistration; audit: AuditEntry[] }>(
+  apiFetch<{ registration: AdminRegistration; audit: AuditEntry[]; transfers?: TransferLogEntry[] }>(
     `/admin/registrations/${registrationId}`,
     adminInit(adminKey),
   );
@@ -1477,4 +1477,90 @@ export const adminGetCognitoUser = (adminKey: string, username: string) =>
   apiFetch<CognitoAccountDetail>(
     `/admin/cognito/users/${encodeURIComponent(username)}`,
     adminInit(adminKey),
+  );
+
+// ---------------------------------------------------------------------------
+// Participant transfer / rescheduling (0080)
+// ---------------------------------------------------------------------------
+
+/** A date a place could move to. `remaining` is null for an uncapped event. */
+export interface TransferOption {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  capacity: number | null;
+  taken: number;
+  remaining: number | null;
+  /** Events: same multi-date series. */
+  sameSeries?: boolean;
+  /** Events: same host (a different host is refused once money is split). */
+  sameHost?: boolean;
+  /** Classes: same class (other sessions are by the same facilitator). */
+  sameClass?: boolean;
+  priceCentavos?: number;
+  currency?: string;
+}
+
+export interface TransferResult {
+  moved: number;
+  seats: { registrationId: string; from: number; to: number }[];
+  priceDifferenceCentavos: number;
+  capacityOverridden: boolean;
+}
+
+export interface TransferLogEntry {
+  id: string;
+  from_id: string;
+  to_id: string;
+  from_seat: number | null;
+  to_seat: number | null;
+  price_difference_centavos: number;
+  capacity_overridden: boolean;
+  reason: string;
+  actor: string;
+  created_at: string;
+}
+
+export interface TransferRequest {
+  reason: string;
+  overrideCapacity: boolean;
+  notify: boolean;
+}
+
+export const adminEventTransferOptions = (adminKey: string, eventId: string) =>
+  apiFetch<{ options: TransferOption[] }>(`/admin/events/${eventId}/transfer-options`, adminInit(adminKey)).then(
+    (r) => r.options,
+  );
+
+export const adminTransferRegistration = (
+  adminKey: string,
+  registrationId: string,
+  body: TransferRequest & { targetEventId: string },
+) => apiFetch<TransferResult>(`/admin/registrations/${registrationId}/transfer`, adminInit(adminKey, 'POST', body));
+
+export const adminTransferAllForEvent = (
+  adminKey: string,
+  eventId: string,
+  body: TransferRequest & { targetEventId: string },
+) =>
+  apiFetch<{
+    moved: { registrationId: string; name: string; priceDifferenceCentavos: number }[];
+    failed: { registrationId: string; name: string; error: string }[];
+  }>(`/admin/events/${eventId}/transfer-all`, adminInit(adminKey, 'POST', body));
+
+export const adminClassTransferOptions = (adminKey: string, registrationId: string) =>
+  apiFetch<{ options: TransferOption[]; transfers: TransferLogEntry[] }>(
+    `/admin/class-registrations/${encodeURIComponent(registrationId)}/transfer-options`,
+    adminInit(adminKey),
+  );
+
+export const adminTransferClassRegistration = (
+  adminKey: string,
+  registrationId: string,
+  body: TransferRequest & { targetSessionId: string },
+) =>
+  apiFetch<TransferResult>(
+    `/admin/class-registrations/${encodeURIComponent(registrationId)}/transfer`,
+    adminInit(adminKey, 'POST', body),
   );

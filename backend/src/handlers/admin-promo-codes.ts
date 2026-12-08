@@ -15,7 +15,9 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda
 import { getSupabase } from '../lib/supabase.js';
 import { ok, notFound, badRequest, unauthorized, serverError, isAuthorizedAdmin } from '../lib/http.js';
 
-const COLUMNS = 'id, code, label, discount_type, discount_value, is_active, applies_to_events, expires_at, created_at, updated_at';
+const COLUMNS =
+  'id, code, label, discount_type, discount_value, is_active, applies_to_events, expires_at, ' +
+  'starts_at, max_redemptions, event_ids, created_at, updated_at';
 
 interface PromoCodeBody {
   code?: string;
@@ -26,6 +28,12 @@ interface PromoCodeBody {
   /** Also valid on event tickets (0062). */
   applies_to_events?: boolean;
   expires_at?: string | null;
+  /** 0080: not valid before this. */
+  starts_at?: string | null;
+  /** 0080: total uses across courses and events; null = unlimited. */
+  max_redemptions?: number | null;
+  /** 0080: only these events; null/empty = every event. */
+  event_ids?: string[] | null;
 }
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
@@ -66,7 +74,20 @@ async function list(): Promise<APIGatewayProxyResultV2> {
     .select(COLUMNS)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return ok({ promoCodes: data ?? [] });
+
+  // Uses so far, for the "12 / 50 used" column (0080). One round trip per
+  // code; an admin list of promo codes is tens of rows, not thousands.
+  const rows = (data ?? []) as unknown as Array<{ id: string }>;
+  const withUses = await Promise.all(
+    rows.map(async (row) => {
+      const { data: used, error: usedError } = await supabase.rpc('promo_code_redemptions', {
+        p_promo_code_id: row.id,
+      });
+      if (usedError) throw usedError;
+      return { ...row, redemptions: Number(used ?? 0) };
+    }),
+  );
+  return ok({ promoCodes: withUses });
 }
 
 /**
@@ -126,8 +147,48 @@ function buildPatch(body: PromoCodeBody, opts: { requireCore: boolean }): Record
     }
   }
 
+  if (body.starts_at !== undefined) {
+    if (body.starts_at === null || body.starts_at === '') {
+      patch.starts_at = null;
+    } else if (!Number.isNaN(Date.parse(body.starts_at))) {
+      patch.starts_at = body.starts_at;
+    } else {
+      throw new ValidationError('starts_at must be a valid date, or null to clear it');
+    }
+  }
+
+  if (body.max_redemptions !== undefined) {
+    const max = body.max_redemptions;
+    if (max === null) {
+      patch.max_redemptions = null;
+    } else if (!Number.isInteger(max) || max < 1) {
+      throw new ValidationError('max_redemptions must be a whole number of at least 1, or null for unlimited');
+    } else {
+      patch.max_redemptions = max;
+    }
+  }
+
+  if (body.event_ids !== undefined) {
+    const ids = body.event_ids;
+    if (ids === null || (Array.isArray(ids) && ids.length === 0)) {
+      patch.event_ids = null;
+    } else if (Array.isArray(ids) && ids.every((id) => typeof id === 'string' && UUID.test(id))) {
+      patch.event_ids = [...new Set(ids)];
+    } else {
+      throw new ValidationError('event_ids must be a list of event ids, or null for every event');
+    }
+  }
+
+  const starts = (patch.starts_at ?? body.starts_at) as string | null | undefined;
+  const ends = (patch.expires_at ?? body.expires_at) as string | null | undefined;
+  if (starts && ends && Date.parse(starts) >= Date.parse(ends)) {
+    throw new ValidationError('The start date must be before the expiry date');
+  }
+
   return patch;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function create(body: PromoCodeBody): Promise<APIGatewayProxyResultV2> {
   const patch = buildPatch(body, { requireCore: true });

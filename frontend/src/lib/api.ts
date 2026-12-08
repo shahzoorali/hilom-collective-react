@@ -314,8 +314,30 @@ export interface AdminPromoCode {
   /** Also discounts event tickets, paid in full only (0062). */
   applies_to_events: boolean;
   expires_at: string | null;
+  /** Not valid before this (0080). */
+  starts_at: string | null;
+  /** Total uses allowed, courses and events together; null = unlimited (0080). */
+  max_redemptions: number | null;
+  /** Only these events; null = every event (0080). */
+  event_ids: string[] | null;
+  /** Uses so far (list endpoint only). */
+  redemptions?: number;
   created_at: string;
   updated_at: string;
+}
+
+/** Fields an admin can set on a promo code, on create or edit. */
+export interface AdminPromoCodeFields {
+  code: string;
+  label: string | null;
+  discount_type: 'percent' | 'fixed';
+  discount_value: number;
+  is_active: boolean;
+  applies_to_events: boolean;
+  expires_at: string | null;
+  starts_at: string | null;
+  max_redemptions: number | null;
+  event_ids: string[] | null;
 }
 
 export const adminListPromoCodes = (adminKey: string) =>
@@ -325,7 +347,8 @@ export const adminListPromoCodes = (adminKey: string) =>
 
 export const adminCreatePromoCode = (
   adminKey: string,
-  body: { code: string; label?: string; discount_type: 'percent' | 'fixed'; discount_value: number; expires_at?: string | null },
+  body: Pick<AdminPromoCodeFields, 'code' | 'discount_type' | 'discount_value'> &
+    Partial<Omit<AdminPromoCodeFields, 'code' | 'discount_type' | 'discount_value' | 'label'>> & { label?: string },
 ) =>
   apiFetch<{ promoCode: AdminPromoCode }>('/admin/promo-codes', {
     method: 'POST',
@@ -336,15 +359,7 @@ export const adminCreatePromoCode = (
 export const adminUpdatePromoCode = (
   adminKey: string,
   promoCodeId: string,
-  patch: Partial<{
-    code: string;
-    label: string | null;
-    discount_type: 'percent' | 'fixed';
-    discount_value: number;
-    is_active: boolean;
-    applies_to_events: boolean;
-    expires_at: string | null;
-  }>,
+  patch: Partial<AdminPromoCodeFields>,
 ) =>
   apiFetch<{ promoCode: AdminPromoCode }>(`/admin/promo-codes/${promoCodeId}`, {
     method: 'PATCH',

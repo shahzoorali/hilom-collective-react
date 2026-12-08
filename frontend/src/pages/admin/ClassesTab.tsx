@@ -13,6 +13,8 @@ import { CalendarView, type CalendarItem } from './ui/CalendarView';
 import { EmptyState } from './ui/EmptyState';
 import { downloadCsv } from './ui/DataTable';
 import { adminToast } from './ui/feedback';
+import TransferPanel from './TransferPanel';
+import { adminClassTransferOptions, adminTransferClassRegistration } from '../../lib/cms';
 
 /**
  * Admin → Classes (docs/admin-dashboard-plan.md §5).
@@ -213,6 +215,8 @@ function ClassSessions({
 }) {
   const [sessions, setSessions] = useState<AdminClassSession[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Seat being moved to another session (0080). */
+  const [movingId, setMovingId] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     adminGetClassSessions(adminKey, classId)
@@ -314,8 +318,8 @@ function ClassSessions({
             {live.length > 0 && (
               <div style={{ marginTop: 10, display: 'grid', gap: 2 }}>
                 {live.map((seat) => (
+                  <div key={seat.id}>
                   <div
-                    key={seat.id}
                     className="small"
                     style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}
                   >
@@ -330,6 +334,31 @@ function ClassSessions({
                         {money(seat.refund_centavos)} {seat.refunded_at ? 'refunded' : 'owed'}
                       </span>
                     )}
+                    {s.status === 'scheduled' &&
+                      (seat.status === 'pending_payment' || seat.status === 'confirmed') &&
+                      movingId !== seat.id && (
+                        <button type="button" className="linklike small" onClick={() => setMovingId(seat.id)}>
+                          Move to another session
+                        </button>
+                      )}
+                  </div>
+                  {movingId === seat.id && (
+                    <TransferPanel
+                      title={`Move ${seat.client_name ?? seat.client_email} to another session`}
+                      loadOptions={() => adminClassTransferOptions(adminKey, seat.id).then((r) => r.options)}
+                      onSubmit={(targetSessionId, body) =>
+                        adminTransferClassRegistration(adminKey, seat.id, { ...body, targetSessionId })
+                      }
+                      onDone={(message) => {
+                        setMovingId(null);
+                        onCancelled(message);
+                        reload();
+                      }}
+                      onCancel={() => setMovingId(null)}
+                      currentPriceCentavos={s.price_centavos}
+                      currency={s.currency}
+                    />
+                  )}
                   </div>
                 ))}
               </div>

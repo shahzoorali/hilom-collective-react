@@ -50,6 +50,13 @@ import { refundOwed, reviewsAwaitingModeration } from '../lib/admin-queues.js';
 import { validateProfile, FacilitatorInputError } from '../lib/facilitator-input.js';
 import { adminActorFromEvent, recordAudit, type AuditActor } from '../lib/audit.js';
 import {
+  TransferError,
+  classTransferOptions,
+  parseTransferBody,
+  transferClassRegistration,
+  transfersFor,
+} from '../lib/registration-transfer.js';
+import {
   ACCEPTANCE_COLUMNS,
   VERSION_COLUMNS,
   agreementPdfFilename,
@@ -1560,6 +1567,17 @@ const CLASS_REGISTRATION_COLUMNS =
   'price_centavos, currency, refund_centavos, refunded_at, refund_reference, ' +
   'cancelled_at, cancelled_by, cancellation_reason, payout_id, created_at';
 
+async function withTransferErrors(
+  run: () => Promise<APIGatewayProxyResultV2>,
+): Promise<APIGatewayProxyResultV2> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof TransferError) return json(err.status, { error: err.message });
+    throw err;
+  }
+}
+
 async function classRegistrations(
   supabase: SupabaseClient,
   event: APIGatewayProxyEventV2,
@@ -1572,6 +1590,24 @@ async function classRegistrations(
   if (registrationId && path.endsWith('/refund')) {
     if (method !== 'POST') return badRequest(`Unsupported method ${method}`);
     return await markClassRefundSent(supabase, registrationId, parseBody(event), actor);
+  }
+
+  // Participant transfer / rescheduling (0080).
+  if (registrationId && path.endsWith('/transfer-options') && method === 'GET') {
+    return await withTransferErrors(async () =>
+      ok({
+        options: await classTransferOptions(supabase, registrationId),
+        transfers: await transfersFor(supabase, 'class', registrationId),
+      }),
+    );
+  }
+  if (registrationId && path.endsWith('/transfer') && method === 'POST') {
+    const body = parseBody(event);
+    const target = String(body.targetSessionId ?? '');
+    if (!target) return badRequest('Choose the session to move them to.');
+    return await withTransferErrors(async () =>
+      ok(await transferClassRegistration(supabase, registrationId, target, parseTransferBody(body, actor))),
+    );
   }
 
   if (method !== 'GET') return badRequest(`Unsupported method ${method}`);

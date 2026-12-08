@@ -41,6 +41,7 @@ import {
 import { sendAttendeeTransferred, sendCancellationRequested, sendCancellationRequestedAdminAlert } from '../lib/registration-email.js';
 import { joinWaitlist, convertWaitlistEntry, WaitlistError } from '../lib/event-waitlist.js';
 import { resolvePromoCode, PromoCodeError } from '../lib/promo-codes.js';
+import { confirmComplimentaryRegistration } from '../lib/registration-fulfillment.js';
 import {
   buildSchedule,
   activePlans,
@@ -105,10 +106,7 @@ const CLAIM_ERRORS: Record<string, { status: number; message: string }> = {
   // own check and the claim, e.g. an admin switched it off meanwhile.
   promo_invalid: { status: 409, message: 'That promo code is no longer valid. Nothing has been charged.' },
   promo_not_applicable: { status: 400, message: 'Promo codes only apply to paying in full.' },
-  promo_makes_free: {
-    status: 400,
-    message: 'That code would make this ticket free — contact us to arrange a free place.',
-  },
+  promo_used_up: { status: 409, message: 'That promo code has been fully redeemed. Nothing has been charged.' },
 };
 
 /** Whether a plan can take a promo code (0062): fixed-price, paid in full. */
@@ -274,10 +272,8 @@ async function promoCheck(event: APIGatewayProxyEventV2, eventId: string): Promi
   const applicable = eventPromoApplicable(plan);
   if (!applicable.ok) return badRequest(applicable.reason);
 
-  const resolved = await resolvePromoCode(supabase, code, plan.total_centavos, { forEvent: true });
-  if (resolved.finalAmountCentavos <= 0) {
-    return badRequest('That code would make this ticket free — contact us to arrange a free place.');
-  }
+  // A 100% code is a complimentary place (0080): finalAmountCentavos 0.
+  const resolved = await resolvePromoCode(supabase, code, plan.total_centavos, { forEvent: true, eventId });
   return ok({
     code: resolved.code,
     discountCentavos: resolved.discountCentavos,
@@ -386,16 +382,20 @@ async function register(
   // a proposal the database checks, not one it trusts.
   const promoRaw = typeof body.promoCode === 'string' ? body.promoCode.trim() : '';
   let promoCodeId: string | null = null;
+  let complimentary = false;
   if (promoRaw) {
     const applicable = eventPromoApplicable(plan);
     if (!applicable.ok) return badRequest(applicable.reason);
-    const resolved = await resolvePromoCode(supabase, promoRaw, plan.total_centavos, { forEvent: true });
-    if (resolved.finalAmountCentavos <= 0) {
-      return badRequest('That code would make this ticket free — contact us to arrange a free place.');
-    }
+    const resolved = await resolvePromoCode(supabase, promoRaw, plan.total_centavos, { forEvent: true, eventId });
     const only = charges[0];
     if (!only || charges.length !== 1) return badRequest('Promo codes only apply to paying in full.');
-    only.amount_centavos = resolved.finalAmountCentavos;
+    if (resolved.finalAmountCentavos <= 0) {
+      // Complimentary (0080): no charge at all; claim_event_seat confirms it.
+      charges.length = 0;
+      complimentary = true;
+    } else {
+      only.amount_centavos = resolved.finalAmountCentavos;
+    }
     promoCodeId = resolved.promoCodeId;
   }
 
@@ -458,6 +458,26 @@ async function register(
   // checkout that follows.
   void convertWaitlistEntry(supabase, eventId, buyer.email);
 
+  const origin = process.env.FRONTEND_URL ?? 'https://www.hilomcollective.com';
+
+  if (complimentary) {
+    // Already confirmed by claim_event_seat. Send the confirmation emails and
+    // point the browser at the same processing page a paid checkout returns
+    // to, which sees `confirmed` on its first poll.
+    await confirmComplimentaryRegistration(newRegistrationId, promoRaw.toUpperCase());
+    return ok({
+      registrationId: newRegistrationId,
+      chargeId: null,
+      checkoutUrl: `${origin}/events/registration/processing?registrationId=${newRegistrationId}`,
+      amountCentavos: 0,
+      currency: plan.currency,
+      holdExpiresAt: null,
+      planName: plan.name,
+      totalCentavos: plan.total_centavos,
+      complimentary: true,
+    });
+  }
+
   const { data: deposit, error: depositError } = await supabase
     .from('registration_charges')
     .select('id, amount_centavos, currency, label')
@@ -467,7 +487,6 @@ async function register(
   if (depositError) throw depositError;
   if (!deposit) throw new Error(`Registration ${newRegistrationId} has no deposit charge`);
 
-  const origin = process.env.FRONTEND_URL ?? 'https://www.hilomcollective.com';
   const buyerName = [buyer.givenName, buyer.familyName].filter(Boolean).join(' ') || registrant.name;
 
   let session;

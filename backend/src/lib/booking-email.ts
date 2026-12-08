@@ -1631,3 +1631,66 @@ export async function sendLatePaymentAlert(input: {
     }),
   );
 }
+
+/**
+ * Admin moved a class seat to another session (0080). The payment carries
+ * over; this gives the new time and, for an online class, the new link.
+ */
+export async function sendClassMoved(input: {
+  to: string;
+  clientName: string | null;
+  className: string;
+  facilitatorName: string;
+  fromStartsAt: string;
+  startsAt: string;
+  timezone: string;
+  meetingUrl: string | null;
+}): Promise<void> {
+  const fmt = (iso: string) =>
+    new Intl.DateTimeFormat('en-PH', {
+      timeZone: input.timezone || 'Asia/Manila',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  const from = fmt(input.fromStartsAt);
+  const when = fmt(input.startsAt);
+  const greeting = input.clientName ? `Hi ${shortName(input.clientName)},` : 'Hi,';
+  const heading = 'Your class has moved';
+
+  const html = renderEmail({
+    preheader: `${input.className} is now ${when}.`,
+    heading,
+    body:
+      p(escapeHtml(greeting)) +
+      p(
+        `We have moved your place at <strong>${escapeHtml(input.className)}</strong> from ` +
+          `${escapeHtml(from)} to a new session. Your payment carries over — there is nothing to pay again.`,
+      ) +
+      details([
+        { label: 'Class', value: escapeHtml(input.className) },
+        { label: 'With', value: escapeHtml(input.facilitatorName) },
+        { label: 'New time', value: escapeHtml(when) },
+      ]) +
+      (input.meetingUrl
+        ? button('Join the class', input.meetingUrl) +
+          p(`<span style="word-break:break-all">${escapeHtml(input.meetingUrl)}</span>`)
+        : '') +
+      note('If the new time does not work for you, reply to this email.'),
+  });
+
+  const text = renderText(heading, [
+    greeting,
+    '',
+    `We have moved your place at ${input.className} from ${from} to a new session.`,
+    `New time: ${when}`,
+    `With: ${input.facilitatorName}`,
+    ...(input.meetingUrl ? ['', 'Join the class:', input.meetingUrl] : []),
+    '',
+    'Your payment carries over — there is nothing to pay again.',
+  ]);
+
+  await send(input.to, `Your class has moved: ${input.className}`, text, html);
+}
