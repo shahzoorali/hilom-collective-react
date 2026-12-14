@@ -6,15 +6,15 @@
  * A card issued abroad is charged the peso amount and the issuer converts it,
  * so the USD figure is an approximation and checkout says so.
  *
- * Location is inferred from the browser's time zone (no IP lookup): only
- * `Asia/Manila` means the Philippines. A visitor can override it with the
- * toggle, which is remembered in localStorage.
+ * Location: the visitor's toggle choice wins; otherwise the IP country from
+ * api.country.is (free, no key, cached a week); before that answers, a guess
+ * from language and time zone that leans to PHP. See detect().
  *
  * **Exchange rate.** Fetched from open.er-api.com (free, no key, refreshed
  * once a day upstream) and cached in localStorage for 24 hours, so a visitor
  * makes at most one request a day. Until it arrives, or if it fails, the last
  * cached rate is used, then FALLBACK_PHP_PER_USD. The host must stay in the
- * CSP `connect-src` (customHttp.yml).
+ * CSP `connect-src` (customHttp.yml), as must api.country.is.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -46,17 +46,99 @@ function load(key: string): string | null {
   }
 }
 
-function detect(): ViewerCurrency {
+/**
+ * UTC+8 zones a Philippine device commonly reports. Windows has no Manila
+ * zone of its own — PH machines usually sit on "(UTC+08:00) Kuala Lumpur,
+ * Singapore" or Beijing/Taipei, which resolve to these. Treated as "probably
+ * PH" until the IP lookup says otherwise.
+ */
+const UTC8_ZONES = new Set([
+  'Asia/Manila',
+  'Asia/Singapore',
+  'Asia/Kuala_Lumpur',
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Taipei',
+  'Asia/Makassar',
+  'Asia/Brunei',
+  'Asia/Macau',
+  'Asia/Chongqing',
+  'Etc/GMT-8',
+]);
+
+const GEO_KEY = 'hilom.geoCountry';
+const GEO_URL = 'https://api.country.is/';
+const GEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The visitor's explicit choice from the toggle, if any. */
+function savedChoice(): ViewerCurrency | null {
   const saved = load(CURRENCY_KEY);
-  if (saved === 'PHP' || saved === 'USD') return saved;
+  return saved === 'PHP' || saved === 'USD' ? saved : null;
+}
+
+function cachedCountry(): string | null {
+  try {
+    const c = JSON.parse(load(GEO_KEY) ?? 'null') as { country: string; at: number } | null;
+    if (c && typeof c.country === 'string' && Date.now() - c.at < GEO_TTL_MS) return c.country;
+  } catch {
+    /* bad JSON */
+  }
+  return null;
+}
+
+/** Best guess with no network: Philippine-ish signals mean PHP. */
+function heuristic(): ViewerCurrency {
+  try {
+    const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (langs.some((l) => /-PH$/i.test(l) || /^(fil|tl)\b/i.test(l))) return 'PHP';
+  } catch {
+    /* ignore */
+  }
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (tz === 'Asia/Manila') return 'PHP';
-    if (tz) return 'USD';
+    if (!tz || UTC8_ZONES.has(tz)) return 'PHP';
+    // A fixed offset of +8 with an unusual zone name is still very likely PH.
+    if (new Date().getTimezoneOffset() === -480) return 'PHP';
+    return 'USD';
   } catch {
-    /* fall through */
+    return 'PHP';
   }
-  return 'PHP';
+}
+
+/**
+ * Order: the visitor's own toggle choice, then the IP country (cached a week),
+ * then the heuristic. Uncertainty leans to PHP — showing pesos to someone
+ * abroad is a mild inconvenience; showing dollars to a local is confusing.
+ */
+function detect(): ViewerCurrency {
+  const saved = savedChoice();
+  if (saved) return saved;
+  const country = cachedCountry();
+  if (country) return country === 'PH' ? 'PHP' : 'USD';
+  return heuristic();
+}
+
+/** One IP country lookup per week per browser; corrects the heuristic. */
+async function refreshCountry(): Promise<void> {
+  if (cachedCountry()) return;
+  try {
+    const res = await fetch(GEO_URL);
+    if (!res.ok) throw new Error(String(res.status));
+    const body = (await res.json()) as { country?: string };
+    const country = (body.country ?? '').toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) throw new Error('bad country');
+    store(GEO_KEY, JSON.stringify({ country, at: Date.now() }));
+    if (!savedChoice()) {
+      const next: ViewerCurrency = country === 'PH' ? 'PHP' : 'USD';
+      if (next !== current) {
+        current = next;
+        refreshSnapshot();
+        notify();
+      }
+    }
+  } catch (err) {
+    console.warn('[currency] country lookup failed; using time zone/language guess', err);
+  }
 }
 
 interface CachedRate {
@@ -107,7 +189,10 @@ export function ensureFreshRate(): Promise<void> {
   return inFlight;
 }
 
-if (isBrowser) void ensureFreshRate();
+if (isBrowser) {
+  void ensureFreshRate();
+  void refreshCountry();
+}
 
 export function getViewerCurrency(): ViewerCurrency {
   return current;
