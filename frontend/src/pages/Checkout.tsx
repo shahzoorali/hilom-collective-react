@@ -2,15 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { createCheckoutSession, getProduct, previewPromoCode, type ProductDetail } from '../lib/api';
 import { currentUser, login, logout } from '../lib/auth';
-import { money } from '../components/Layout';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
+import CurrencyNote from '../components/CurrencyNote';
 
 /**
  * Confirms the order, then hands off to PayMongo's hosted checkout.
  *
- * There are no card fields here any more: the account has no card acquiring
- * enabled, only QRPh, which is scan-to-pay and has to render its QR on
- * PayMongo's own page. Collecting card details we cannot charge would just be
- * a dead end for the buyer.
+ * There are no card fields here: card and QRPh are both taken on PayMongo's
+ * hosted page (QRPh has to render its QR there anyway), so card numbers never
+ * touch this site. Prices may be shown in USD for visitors outside the
+ * Philippines (lib/currency.ts), but the charge is always in PHP.
  *
  * There is no email field either. Buyers sign in before paying, so the address
  * comes from a verified Cognito claim that the backend re-checks rather than
@@ -24,6 +25,7 @@ import { money } from '../components/Layout';
  * straight back instead of asking for a password a buyer never set.
  */
 export default function Checkout() {
+  useViewerCurrency();
   const { slug = '' } = useParams();
   const user = currentUser();
 
@@ -119,7 +121,7 @@ export default function Checkout() {
     <div className="panel" style={{ marginBottom: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
         <strong>{product.name}</strong>
-        <strong>{money(product.price_centavos, product.currency)}</strong>
+        <strong>{viewerMoney(product.price_centavos, product.currency)}</strong>
       </div>
       {appliedPromo && (
         <div
@@ -133,7 +135,7 @@ export default function Checkout() {
         >
           <span className="small">Promo {appliedPromo.code}</span>
           <span className="small">
-            &minus;{money(appliedPromo.discountCentavos, product.currency)}
+            &minus;{viewerMoney(appliedPromo.discountCentavos, product.currency)}
           </span>
         </div>
       )}
@@ -141,7 +143,7 @@ export default function Checkout() {
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginTop: '0.4rem' }}>
           <strong>Total</strong>
           <strong>
-            {money(Math.max(0, product.price_centavos - appliedPromo.discountCentavos), product.currency)}
+            {viewerMoney(Math.max(0, product.price_centavos - appliedPromo.discountCentavos), product.currency)}
           </strong>
         </div>
       )}
@@ -290,18 +292,27 @@ export default function Checkout() {
           </div>
 
           <div className="alert alert-info" style={{ textAlign: 'left' }}>
-            <strong>Paying with QR Ph.</strong>
+            <strong>Pay by credit/debit card or QR Ph.</strong>
             <p className="small" style={{ margin: '0.35rem 0 0' }}>
-              You'll be taken to PayMongo's secure page to scan a QR code with your
-              banking or e-wallet app. Come back here automatically once it's paid.
+              You'll be taken to PayMongo's secure page to pay with a Visa or Mastercard
+              credit/debit card, or by scanning a QR code with your banking or e-wallet app.
+              You'll come back here automatically once it's paid.
             </p>
           </div>
 
+          {product && (
+            <CurrencyNote
+              amountCentavos={
+                appliedPromo ? Math.max(0, product.price_centavos - appliedPromo.discountCentavos) : product.price_centavos
+              }
+              currency={product.currency}
+            />
+          )}
           <button className="btn btn-accent btn-block" type="submit" disabled={!canSubmit}>
             {busy
               ? 'Starting checkout…'
               : product
-                ? `Continue to payment · ${money(
+                ? `Continue to payment · ${viewerMoney(
                     appliedPromo
                       ? Math.max(0, product.price_centavos - appliedPromo.discountCentavos)
                       : product.price_centavos,

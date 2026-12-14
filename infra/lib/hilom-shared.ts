@@ -54,7 +54,7 @@ export const DEFAULT_FRONTEND_URL = 'https://www.hilomcollective.com';
  * from the request, since the custom domain is in front of API Gateway.
  */
 export const DEFAULT_API_BASE_URL = 'https://api.hilomcollective.com';
-export const DEFAULT_CHECKOUT_PAYMENT_METHODS = 'qrph';
+export const DEFAULT_CHECKOUT_PAYMENT_METHODS = 'qrph,card';
 
 /**
  * Event ids whose registration-confirmed email carries the participant
@@ -105,7 +105,7 @@ export interface HilomCommonProps extends cdk.StackProps {
 
   /**
    * Comma-separated PayMongo payment method types the hosted checkout offers.
-   * Defaults to `qrph`, the only method activated on the account. Every value
+   * Defaults to `qrph,card` (QR Ph plus credit/debit card). Every value
    * must be activated in PayMongo or session creation fails with a 400.
    */
   readonly checkoutPaymentMethods?: string;

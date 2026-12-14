@@ -25,7 +25,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { currentUser, login } from '../lib/auth';
-import { money } from '../components/Layout';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
+import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser from '../components/AmountChooser';
 import { REGISTRANT_FIELD_LABELS } from '../lib/cms';
 import { Skeleton, SkeletonText, SkeletonMedia, SkeletonBoundary } from '../components/Skeleton';
@@ -375,6 +376,7 @@ function EventHeader({ event }: { event: TicketedEvent }) {
 }
 
 export default function EventRegister() {
+  useViewerCurrency();
   const { eventId } = useParams<{ eventId: string }>();
   const navigate = useNavigate();
   const user = currentUser();
@@ -719,8 +721,8 @@ export default function EventRegister() {
                     </small>
                   ) : promo ? (
                     <small>
-                      {promo.code}: −{money(promo.discountCentavos, promo.currency)}, you pay{' '}
-                      <strong>{money(promo.finalAmountCentavos, promo.currency)}</strong>
+                      {promo.code}: −{viewerMoney(promo.discountCentavos, promo.currency)}, you pay{' '}
+                      <strong>{viewerMoney(promo.finalAmountCentavos, promo.currency)}</strong>
                     </small>
                   ) : null}
                   {promoError && <small style={{ color: 'var(--danger-fg, #b3261e)' }}>{promoError}</small>}
@@ -909,8 +911,9 @@ export default function EventRegister() {
                   : selectedLabel(plans, planId, pwyw ? amountCentavos : null)}
               </button>
 
+              <CurrencyNote />
               <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
-                You will be taken to PayMongo to pay by QR Ph. Nothing is charged until you complete it there.
+                You will be taken to PayMongo to pay by credit/debit card or QR Ph. Nothing is charged until you complete it there.
               </p>
             </form>
           )}
@@ -947,9 +950,9 @@ function selectedLabel(
     if (chosenCentavos === null || !Number.isFinite(chosenCentavos)) {
       return 'Enter an amount to continue';
     }
-    return `Reserve my place — pay ${money(chosenCentavos, plan.currency)} now`;
+    return `Reserve my place — pay ${viewerMoney(chosenCentavos, plan.currency)} now`;
   }
-  return `Reserve my place — pay ${money(dueNow(plan), plan.currency)} now`;
+  return `Reserve my place — pay ${viewerMoney(dueNow(plan), plan.currency)} now`;
 }
 
 /**
@@ -1005,7 +1008,7 @@ function PlanOption({
           <span style={{ float: 'right' }}>
             {plan.is_pay_what_you_want
               ? 'You choose'
-              : money(plan.total_centavos, plan.currency)}
+              : viewerMoney(plan.total_centavos, plan.currency)}
           </span>
           {plan.description && (
             <>
@@ -1017,7 +1020,7 @@ function PlanOption({
           {plan.kind === 'installment' ? (
             <span style={{ display: 'block', marginTop: 10 }}>
               <span className="small">
-                <strong>{money(upfront, plan.currency)}</strong> today, then:
+                <strong>{viewerMoney(upfront, plan.currency)}</strong> today, then:
               </span>
               <span style={{ display: 'block', marginTop: 6 }}>
                 {schedule
@@ -1032,7 +1035,7 @@ function PlanOption({
                         {inst.label}
                         {inst.due_at && ` — due ${formatDueDate(inst.due_at)}`}
                       </span>
-                      <span>{money(inst.amount_centavos, plan.currency)}</span>
+                      <span>{viewerMoney(inst.amount_centavos, plan.currency)}</span>
                     </span>
                   ))}
               </span>
@@ -1043,7 +1046,7 @@ function PlanOption({
           ) : (
             <span className="small muted" style={{ display: 'block', marginTop: 6 }}>
               {plan.is_pay_what_you_want
-                ? `Donation-based — you decide the amount. Minimum ${money(
+                ? `Donation-based — you decide the amount. Minimum ${viewerMoney(
                     Math.max(plan.min_centavos ?? 0, 1),
                     plan.currency,
                   )}.`

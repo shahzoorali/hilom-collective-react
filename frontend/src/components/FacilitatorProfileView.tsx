@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
-import { displayPrice } from './Layout';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import {
   classPriceLabel,
   describeRefundPolicy,
@@ -262,6 +262,7 @@ export default function FacilitatorProfileView({
   backLink?: ReactNode;
   preview?: boolean;
 }) {
+  useViewerCurrency();
   const f = facilitator;
   const slug = f.slug;
   // The session whose full description is open in the modal. See TierCard: the
@@ -380,7 +381,7 @@ export default function FacilitatorProfileView({
               {paid.length > 0 && (
                 <p className="fac-hero__from">
                   <span>From</span>
-                  <strong>{displayPrice(paid[0].price_centavos, paid[0].currency)}</strong>
+                  <strong>{viewerPrice(paid[0].price_centavos, paid[0].currency)}</strong>
                 </p>
               )}
 
@@ -709,10 +710,10 @@ function TierFoot({
           baseline across the ladder — a single session has no per-session
           figure to show, but it still needs the space the packages take. */}
       <p className="fac-tier__price">
-        {displayPrice(s.price_centavos, s.currency)}
+        {viewerPrice(s.price_centavos, s.currency)}
         <span className="fac-tier__unit">
           {isPackage
-            ? `${displayPrice(Math.round(s.price_centavos / s.sessions_count), s.currency)} a session`
+            ? `${viewerPrice(Math.round(s.price_centavos / s.sessions_count), s.currency)} a session`
             : 'a single session'}
         </span>
       </p>
@@ -1040,7 +1041,7 @@ function GroupClassCard({ cls, preview }: { cls: PublicGroupClass; preview?: boo
         {' · '}
         {cls.duration_minutes} min
         {' · '}
-        {classPriceLabel(cls, displayPrice)}
+        {classPriceLabel(cls, viewerPrice)}
         {cls.min_joiners > 1 && <> · runs with {cls.min_joiners}+</>}
       </p>
 
@@ -1064,10 +1065,10 @@ function GroupClassCard({ cls, preview }: { cls: PublicGroupClass; preview?: boo
                 class shows above — shown only when they actually differ,
                 since that is the case docs/class-and-event-bugfixes-plan.md
                 §3 found nothing told a browsing client about. */}
-            {classPriceLabel(s, displayPrice) !== classPriceLabel(cls, displayPrice) && (
+            {classPriceLabel(s, viewerPrice) !== classPriceLabel(cls, viewerPrice) && (
               <span className="muted">
                 {' '}
-                · {classPriceLabel(s, displayPrice).toLowerCase()}
+                · {classPriceLabel(s, viewerPrice).toLowerCase()}
               </span>
             )}
             {s.full ? (

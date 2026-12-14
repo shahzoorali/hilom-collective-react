@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Stars } from '../components/Stars';
-import { displayPrice } from '../components/Layout';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import { listFacilitators, type FacilitatorCard } from '../lib/booking';
 import { SkeletonCardGrid } from '../components/Skeleton';
 import { captureFlip } from '../lib/pageFlip';
@@ -56,6 +56,7 @@ function sharedSpecialties(rows: FacilitatorCard[]): string[] {
 }
 
 export default function Facilitators() {
+  useViewerCurrency();
   const [facilitators, setFacilitators] = useState<FacilitatorCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -264,7 +265,7 @@ function FacilitatorCardView({ facilitator }: { facilitator: FacilitatorCard }) 
 
         <p className="small muted" style={{ margin: '0.6rem 0 0' }}>
           {location ?? 'Online'}
-          {hasFreeCall ? ' · Free intro call' : fromCentavos !== null ? ` · from ${displayPrice(fromCentavos)}` : ''}
+          {hasFreeCall ? ' · Free intro call' : fromCentavos !== null ? ` · from ${viewerPrice(fromCentavos)}` : ''}
         </p>
 
         <span className="cv-person__link" aria-hidden="true">
