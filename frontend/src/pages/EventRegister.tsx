@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { currentUser, login } from '../lib/auth';
-import { viewerMoney } from '../lib/currency';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser from '../components/AmountChooser';
 import { REGISTRANT_FIELD_LABELS } from '../lib/cms';
@@ -376,6 +376,7 @@ function EventHeader({ event }: { event: TicketedEvent }) {
 }
 
 export default function EventRegister() {
+  useViewerCurrency();
   const { eventId } = useParams<{ eventId: string }>();
   const navigate = useNavigate();
   const user = currentUser();

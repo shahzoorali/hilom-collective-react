@@ -1,4 +1,4 @@
-import { chargedMoney, PHP_PER_USD, setViewerCurrency, showsUsd, useViewerCurrency } from '../lib/currency';
+import { chargedMoney, phpPerUsd, setViewerCurrency, showsUsd, useViewerCurrency } from '../lib/currency';
 
 /**
  * Sits next to a payment button. In USD mode it states the real peso charge
@@ -11,11 +11,11 @@ export default function CurrencyNote({ amountCentavos, currency = 'PHP' }: { amo
   return (
     <p className="small muted" style={{ margin: '0.5rem 0' }}>
       {showsUsd(currency) && amountCentavos === undefined && (
-        <>Prices in USD are approximate (₱{PHP_PER_USD} ≈ US$1). You're charged in Philippine pesos; your card issuer converts it. </>
+        <>Prices in USD are approximate (₱{phpPerUsd().toFixed(2)} ≈ US$1). You're charged in Philippine pesos; your card issuer converts it. </>
       )}
       {showsUsd(currency) && amountCentavos !== undefined && (
         <>
-          Prices in USD are approximate (₱{PHP_PER_USD} ≈ US$1). You'll be charged{' '}
+          Prices in USD are approximate (₱{phpPerUsd().toFixed(2)} ≈ US$1). You'll be charged{' '}
           <strong>{chargedMoney(amountCentavos, currency)}</strong>; your card issuer converts it to your currency.{' '}
         </>
       )}

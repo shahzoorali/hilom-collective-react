@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
-import { viewerMoney } from '../lib/currency';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
 import { getRegistrationStatus, formatEventDates, type RegistrationStatus } from '../lib/registrations';
 
 const POLL_MS = 2500;
@@ -20,6 +20,7 @@ const SLOW_AFTER_MS = 40_000;
 const PENDING_KEY = 'hilom.pendingRegistration';
 
 export default function RegistrationProcessing() {
+  useViewerCurrency();
   const [params] = useSearchParams();
   const [result, setResult] = useState<RegistrationStatus | null>(null);
   const [error, setError] = useState<string | null>(null);

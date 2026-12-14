@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { createCheckoutSession, getProduct, previewPromoCode, type ProductDetail } from '../lib/api';
 import { currentUser, login, logout } from '../lib/auth';
-import { viewerMoney } from '../lib/currency';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 
 /**
@@ -25,6 +25,7 @@ import CurrencyNote from '../components/CurrencyNote';
  * straight back instead of asking for a password a buyer never set.
  */
 export default function Checkout() {
+  useViewerCurrency();
   const { slug = '' } = useParams();
   const user = currentUser();
 

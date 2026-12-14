@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
-import { viewerPrice } from '../lib/currency';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import {
   classPriceLabel,
   describeRefundPolicy,
@@ -262,6 +262,7 @@ export default function FacilitatorProfileView({
   backLink?: ReactNode;
   preview?: boolean;
 }) {
+  useViewerCurrency();
   const f = facilitator;
   const slug = f.slug;
   // The session whose full description is open in the modal. See TierCard: the

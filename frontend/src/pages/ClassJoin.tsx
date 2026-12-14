@@ -14,13 +14,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getClassSession, joinClassSession, viewerTimezone, formatInZone } from '../lib/booking';
-import { viewerPrice } from '../lib/currency';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser, { isValidAmount, pesoInputToCentavos } from '../components/AmountChooser';
 import { currentUser, login } from '../lib/auth';
 import { useDocumentHead } from '../lib/useDocumentHead';
 
 export default function ClassJoin() {
+  useViewerCurrency();
   const { sessionId = '' } = useParams();
   const [session, setSession] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState<string | null>(null);

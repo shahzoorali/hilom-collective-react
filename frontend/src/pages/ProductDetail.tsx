@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getProduct, getMyOwnedCourses, type ProductDetail as Detail } from '../lib/api';
-import { viewerPrice } from '../lib/currency';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import { currentUser } from '../lib/auth';
 import { moodleAccessUrl } from '../config';
 import { Skeleton, SkeletonText, SkeletonMedia, SkeletonBoundary } from '../components/Skeleton';
@@ -9,6 +9,7 @@ import { playFlip } from '../lib/pageFlip';
 import { useDocumentHead } from '../lib/useDocumentHead';
 
 export default function ProductDetail() {
+  useViewerCurrency();
   const { slug = '' } = useParams();
   const [product, setProduct] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { viewerMoney } from '../lib/currency';
+import { viewerMoney, useViewerCurrency } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import SlotPicker, { type SlotPickerHandle } from '../components/SlotPicker';
 import IntakeForm from '../components/IntakeForm';
@@ -28,6 +28,7 @@ import {
 } from '../lib/booking';
 
 export default function BookingFlow() {
+  useViewerCurrency();
   const { slug = '', serviceId = '' } = useParams();
   const navigate = useNavigate();
   const user = currentUser();

@@ -16,7 +16,7 @@ import { Link } from 'react-router-dom';
 import { listProducts, type Product } from '../lib/api';
 import { getEvents, type CmsEvent } from '../lib/cms';
 import { listFacilitators, type FacilitatorCard } from '../lib/booking';
-import { viewerPrice } from '../lib/currency';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import { SkeletonCardGrid } from '../components/Skeleton';
 import type { Block, Cta, MediaRef } from './blocks';
 import CommunityForm from './CommunityForm';
@@ -694,6 +694,7 @@ export const BLOCK_COMPONENTS: Record<
 };
 
 export default function BlockRenderer({ blocks }: { blocks: Block[] }) {
+  useViewerCurrency();
   return (
     <>
       {blocks.map((block, i) => {

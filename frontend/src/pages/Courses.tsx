@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listProducts, getMyOwnedCourses, type Product } from '../lib/api';
-import { viewerPrice } from '../lib/currency';
+import { viewerPrice, useViewerCurrency } from '../lib/currency';
 import { currentUser } from '../lib/auth';
 import { moodleAccessUrl } from '../config';
 import { SkeletonCardGrid } from '../components/Skeleton';
 import { captureFlip } from '../lib/pageFlip';
 
 export default function Courses() {
+  useViewerCurrency();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ownedCourseIds, setOwnedCourseIds] = useState<Set<number>>(new Set());
