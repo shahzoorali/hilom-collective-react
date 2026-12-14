@@ -14,7 +14,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getClassSession, joinClassSession, viewerTimezone, formatInZone } from '../lib/booking';
-import { displayPrice } from '../components/Layout';
+import { viewerPrice } from '../lib/currency';
+import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser, { isValidAmount, pesoInputToCentavos } from '../components/AmountChooser';
 import { currentUser, login } from '../lib/auth';
 import { useDocumentHead } from '../lib/useDocumentHead';
@@ -161,10 +162,10 @@ export default function ClassJoin() {
         <div className="panel" style={{ marginTop: '1.25rem' }}>
           <p style={{ margin: 0, fontWeight: 600 }}>
             {pwyw
-              ? `Pay what you want · from ${displayPrice(floorCentavos)}`
+              ? `Pay what you want · from ${viewerPrice(floorCentavos)}`
               : price === 0
                 ? 'Free'
-                : displayPrice(price)}
+                : viewerPrice(price)}
           </p>
           <p className="small muted" style={{ margin: '0.25rem 0 0' }}>
             {full
@@ -221,6 +222,7 @@ export default function ClassJoin() {
               <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </label>
 
+            <CurrencyNote amountCentavos={pwyw ? (amountCentavos ?? undefined) : price || undefined} />
             <button
               type="button"
               className="btn btn-accent"
@@ -231,7 +233,7 @@ export default function ClassJoin() {
                 ? 'One moment…'
                 : pwyw
                   ? amountValid && amountCentavos !== null
-                    ? `Join and pay ${displayPrice(amountCentavos)}`
+                    ? `Join and pay ${viewerPrice(amountCentavos)}`
                     : 'Join and pay'
                   : price === 0
                     ? 'Join this class'

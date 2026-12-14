@@ -116,10 +116,13 @@ export function Terms() {
 
       <Section title="4. Prices and payment">
         <p>
-          All prices are shown and charged in Philippine pesos (₱, PHP). The price you see at
-          checkout is the price you pay. Payments are processed by PayMongo, a Bangko Sentral ng
-          Pilipinas-regulated payment provider. Currently we accept payment by QR Ph, which you
-          complete in your own banking or e-wallet app.
+          All prices are charged in Philippine pesos (₱, PHP). Visitors outside the Philippines
+          may see prices shown in US dollars for convenience; these are approximate, and the
+          amount charged is the peso price shown at checkout. If your card is in another
+          currency, your card issuer converts it at its own rate and may add fees. Payments are
+          processed by PayMongo, a Bangko Sentral ng Pilipinas-regulated payment provider. We
+          accept credit and debit cards (Visa, Mastercard) and QR Ph, which you complete in
+          your own banking or e-wallet app.
         </p>
         <p>
           <strong>No recurring or automatic charges.</strong> We do not store your payment details

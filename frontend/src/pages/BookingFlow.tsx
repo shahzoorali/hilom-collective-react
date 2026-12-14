@@ -8,7 +8,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { money } from '../components/Layout';
+import { viewerMoney } from '../lib/currency';
+import CurrencyNote from '../components/CurrencyNote';
 import SlotPicker, { type SlotPickerHandle } from '../components/SlotPicker';
 import IntakeForm from '../components/IntakeForm';
 import { currentUser, login } from '../lib/auth';
@@ -184,7 +185,7 @@ export default function BookingFlow() {
     <div className="panel" style={{ marginBottom: '1.5rem' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>{service.title}</strong>
-        <strong>{isFree ? 'Free' : money(service.price_centavos, service.currency)}</strong>
+        <strong>{isFree ? 'Free' : viewerMoney(service.price_centavos, service.currency)}</strong>
       </div>
       <p className="small muted" style={{ margin: '0.4rem 0 0' }}>
         with {facilitator.display_name} · {formatDuration(service.duration_minutes)}
@@ -247,10 +248,10 @@ export default function BookingFlow() {
               returns it to the package rather than refunding it.
             </p>
             <p className="price">
-              {money(service.price_centavos, service.currency)}
+              {viewerMoney(service.price_centavos, service.currency)}
               <span className="small muted">
                 {' '}
-                · {money(Math.round(service.price_centavos / service.sessions_count), service.currency)} a
+                · {viewerMoney(Math.round(service.price_centavos / service.sessions_count), service.currency)} a
                 session
               </span>
             </p>
@@ -260,17 +261,17 @@ export default function BookingFlow() {
                 <legend className="small" style={{ fontWeight: 600, marginBottom: '0.4rem' }}>How would you like to pay?</legend>
                 <label className="small" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.4rem' }}>
                   <input type="radio" name="plan" style={{ width: 'auto' }} checked={planChoice === 'full'} onChange={() => setPlanChoice('full')} />
-                  Pay in full: {money(service.price_centavos, service.currency)} today
+                  Pay in full: {viewerMoney(service.price_centavos, service.currency)} today
                 </label>
                 <label className="small" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
                   <input type="radio" name="plan" style={{ width: 'auto', marginTop: '0.2rem' }} checked={planChoice === 'installment'} onChange={() => setPlanChoice('installment')} />
                   <span>
-                    Pay in {plan.length} instalments, {money(service.price_centavos, service.currency)} in total
+                    Pay in {plan.length} instalments, {viewerMoney(service.price_centavos, service.currency)} in total
                     {planChoice === 'installment' && (
                       <ol style={{ margin: '0.4rem 0 0 1.1rem', padding: 0 }}>
                         {plan.map((p, i) => (
                           <li key={i}>
-                            {money(p.amount_centavos, service.currency)}{' '}
+                            {viewerMoney(p.amount_centavos, service.currency)}{' '}
                             {i === 0 ? 'today' : `before session ${p.due_session}`}
                           </li>
                         ))}
@@ -289,13 +290,14 @@ export default function BookingFlow() {
 
             {submitError && <div className="alert alert-error">{submitError}</div>}
 
+            <CurrencyNote amountCentavos={payNow} currency={service.currency} />
             <button
               type="button"
               className="btn btn-accent btn-block"
               disabled={submitting}
               onClick={() => void purchasePackage()}
             >
-              {submitting ? 'Opening checkout…' : `Pay ${money(payNow, service.currency)}${planChoice === 'installment' && plan.length ? ' now' : ''}`}
+              {submitting ? 'Opening checkout…' : `Pay ${viewerMoney(payNow, service.currency)}${planChoice === 'installment' && plan.length ? ' now' : ''}`}
             </button>
             <p className="small muted" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
               {describeRefundPolicy(service)}
@@ -386,7 +388,7 @@ export default function BookingFlow() {
                 ? 'Holding your slot…'
                 : isFree
                   ? 'Confirm your free call'
-                  : `Pay ${money(service.price_centavos, service.currency)}`}
+                  : `Pay ${viewerMoney(service.price_centavos, service.currency)}`}
             </button>
 
             {!isFree && (

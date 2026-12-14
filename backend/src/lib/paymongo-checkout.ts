@@ -11,12 +11,16 @@
  * Basic auth encoding, the activated payment methods, receipt and line-item
  * flags, the response shape and the error logging — lives here once.
  *
- * **On payment method.** Only QRPh is activated on the account
- * (CHECKOUT_PAYMENT_METHODS, default 'qrph'), which has a consequence worth
- * stating where the code is rather than in a design document: there is no card
- * on file, so nothing in this system can ever auto-charge anyone. Every
- * instalment is a push payment the registrant chooses to make, which is why
- * the reminder tiers matter more here than anywhere else in the product.
+ * **On payment method.** Card and QRPh (CHECKOUT_PAYMENT_METHODS, default
+ * 'qrph,card'); card lets buyers outside the Philippines pay. Both must be
+ * activated on the PayMongo account or session creation fails with a 400.
+ * Cards are taken one-off on the hosted page and never saved, so nothing in
+ * this system can ever auto-charge anyone. Every instalment is a push payment
+ * the registrant chooses to make, which is why the reminder tiers matter more
+ * here than anywhere else in the product.
+ *
+ * Charges are always in PHP, even when the site shows a USD price to a
+ * visitor abroad (frontend/src/lib/currency.ts): the issuer converts.
  *
  * **On Checkout Sessions rather than Payment Links.** Sessions carry a
  * `metadata` object, and the entire webhook dispatch is built on it
@@ -28,7 +32,7 @@
  */
 import { getPayMongoSecret } from './secrets.js';
 
-const PAYMENT_METHODS = (process.env.CHECKOUT_PAYMENT_METHODS ?? 'qrph')
+const PAYMENT_METHODS = (process.env.CHECKOUT_PAYMENT_METHODS ?? 'qrph,card')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);

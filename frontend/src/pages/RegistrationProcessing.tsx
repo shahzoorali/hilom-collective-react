@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
-import { money } from '../components/Layout';
+import { viewerMoney } from '../lib/currency';
 import { getRegistrationStatus, formatEventDates, type RegistrationStatus } from '../lib/registrations';
 
 const POLL_MS = 2500;
@@ -141,7 +141,7 @@ export default function RegistrationProcessing() {
             <h1 style={{ marginTop: 0 }}>Confirming your payment</h1>
             <p className="muted">
               This usually takes a few seconds. Please don't close this page.
-              {result && ` ${money(result.totalCentavos, result.currency)} · ${result.planName}`}
+              {result && ` ${viewerMoney(result.totalCentavos, result.currency)} · ${result.planName}`}
             </p>
             {slow && (
               <div className="alert alert-info small">
