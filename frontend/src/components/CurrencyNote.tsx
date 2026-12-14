@@ -1,4 +1,4 @@
-import { chargedMoney, phpPerUsd, setViewerCurrency, showsUsd, useViewerCurrency } from '../lib/currency';
+import { chargedMoney, phpPerUsd, viewerMoney, setViewerCurrency, showsUsd, useViewerCurrency } from '../lib/currency';
 
 /**
  * Sits next to a payment button. In USD mode it states the real peso charge
@@ -10,14 +10,21 @@ export default function CurrencyNote({ amountCentavos, currency = 'PHP' }: { amo
   if (currency !== 'PHP') return null;
   return (
     <p className="small muted" style={{ margin: '0.5rem 0' }}>
-      {showsUsd(currency) && amountCentavos === undefined && (
-        <>Prices in USD are approximate (₱{phpPerUsd().toFixed(2)} ≈ US$1). You're charged in Philippine pesos; your card issuer converts it. </>
-      )}
-      {showsUsd(currency) && amountCentavos !== undefined && (
-        <>
-          Prices in USD are approximate (₱{phpPerUsd().toFixed(2)} ≈ US$1). You'll be charged{' '}
-          <strong>{chargedMoney(amountCentavos, currency)}</strong>; your card issuer converts it to your currency.{' '}
-        </>
+      {showsUsd(currency) && (
+        <span style={{ display: 'block', marginBottom: '0.35rem', color: 'var(--text, inherit)' }}>
+          {amountCentavos !== undefined ? (
+            <>
+              PayMongo's payment page will show <strong>{chargedMoney(amountCentavos, currency)}</strong>. That's the
+              same amount; your card converts it to USD (about {viewerMoney(amountCentavos, currency)}).
+            </>
+          ) : (
+            <>
+              PayMongo's payment page shows the price in Philippine pesos (₱). That's the same amount; your card
+              converts it to USD.
+            </>
+          )}{' '}
+          <span className="muted">Rate used here: ₱{phpPerUsd().toFixed(2)} ≈ US$1; your bank's rate may differ slightly.</span>
+        </span>
       )}
       <button
         type="button"

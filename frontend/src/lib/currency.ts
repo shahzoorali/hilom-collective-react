@@ -184,3 +184,11 @@ export function viewerPrice(centavos: number, currency = 'PHP'): string {
 export function chargedMoney(centavos: number, currency = 'PHP'): string {
   return php(centavos, currency);
 }
+
+/**
+ * For payment buttons: in USD mode both figures, so the peso amount on
+ * PayMongo's page is no surprise — "US$10.74 (₱688.00)". Otherwise as money().
+ */
+export function payButtonMoney(centavos: number, currency = 'PHP'): string {
+  return showsUsd(currency) ? `${viewerMoney(centavos, currency)} (${php(centavos, currency)})` : php(centavos, currency);
+}

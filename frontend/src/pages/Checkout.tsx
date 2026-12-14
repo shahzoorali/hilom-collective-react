@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { createCheckoutSession, getProduct, previewPromoCode, type ProductDetail } from '../lib/api';
 import { currentUser, login, logout } from '../lib/auth';
-import { viewerMoney, useViewerCurrency } from '../lib/currency';
+import { viewerMoney, useViewerCurrency, payButtonMoney } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 
 /**
@@ -312,7 +312,7 @@ export default function Checkout() {
             {busy
               ? 'Starting checkout…'
               : product
-                ? `Continue to payment · ${viewerMoney(
+                ? `Continue to payment · ${payButtonMoney(
                     appliedPromo
                       ? Math.max(0, product.price_centavos - appliedPromo.discountCentavos)
                       : product.price_centavos,

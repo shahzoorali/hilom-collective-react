@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getClassSession, joinClassSession, viewerTimezone, formatInZone } from '../lib/booking';
-import { viewerPrice, useViewerCurrency } from '../lib/currency';
+import { viewerPrice, useViewerCurrency, payButtonMoney } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser, { isValidAmount, pesoInputToCentavos } from '../components/AmountChooser';
 import { currentUser, login } from '../lib/auth';
@@ -234,11 +234,11 @@ export default function ClassJoin() {
                 ? 'One moment…'
                 : pwyw
                   ? amountValid && amountCentavos !== null
-                    ? `Join and pay ${viewerPrice(amountCentavos)}`
+                    ? `Join and pay ${payButtonMoney(amountCentavos)}`
                     : 'Join and pay'
                   : price === 0
                     ? 'Join this class'
-                    : 'Join and pay'}
+                    : `Join and pay ${payButtonMoney(price)}`}
             </button>
           </>
         )}

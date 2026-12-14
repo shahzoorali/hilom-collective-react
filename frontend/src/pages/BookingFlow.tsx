@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { viewerMoney, useViewerCurrency } from '../lib/currency';
+import { viewerMoney, useViewerCurrency, payButtonMoney } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import SlotPicker, { type SlotPickerHandle } from '../components/SlotPicker';
 import IntakeForm from '../components/IntakeForm';
@@ -298,7 +298,7 @@ export default function BookingFlow() {
               disabled={submitting}
               onClick={() => void purchasePackage()}
             >
-              {submitting ? 'Opening checkout…' : `Pay ${viewerMoney(payNow, service.currency)}${planChoice === 'installment' && plan.length ? ' now' : ''}`}
+              {submitting ? 'Opening checkout…' : `Pay ${payButtonMoney(payNow, service.currency)}${planChoice === 'installment' && plan.length ? ' now' : ''}`}
             </button>
             <p className="small muted" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
               {describeRefundPolicy(service)}
@@ -389,8 +389,9 @@ export default function BookingFlow() {
                 ? 'Holding your slot…'
                 : isFree
                   ? 'Confirm your free call'
-                  : `Pay ${viewerMoney(service.price_centavos, service.currency)}`}
+                  : `Pay ${payButtonMoney(service.price_centavos, service.currency)}`}
             </button>
+            {!isFree && <CurrencyNote amountCentavos={service.price_centavos} currency={service.currency} />}
 
             {!isFree && (
               <p className="small muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>

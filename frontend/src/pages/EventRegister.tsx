@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { currentUser, login } from '../lib/auth';
-import { viewerMoney, useViewerCurrency } from '../lib/currency';
+import { viewerMoney, useViewerCurrency, payButtonMoney } from '../lib/currency';
 import CurrencyNote from '../components/CurrencyNote';
 import AmountChooser from '../components/AmountChooser';
 import { REGISTRANT_FIELD_LABELS } from '../lib/cms';
@@ -911,7 +911,10 @@ export default function EventRegister() {
                   : selectedLabel(plans, planId, pwyw ? amountCentavos : null)}
               </button>
 
-              <CurrencyNote />
+              <CurrencyNote
+                amountCentavos={selectedDueCentavos(plans, planId, pwyw ? amountCentavos : null)}
+                currency={plans.find((p) => p.id === planId)?.currency}
+              />
               <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>
                 You will be taken to PayMongo to pay by credit/debit card or QR Ph. Nothing is charged until you complete it there.
               </p>
@@ -937,6 +940,16 @@ export default function EventRegister() {
   );
 }
 
+/** What the submit button will charge now, or undefined when unknown. */
+function selectedDueCentavos(plans: EventPlan[], planId: string, chosenCentavos: number | null): number | undefined {
+  const plan = plans.find((p) => p.id === planId);
+  if (!plan) return undefined;
+  if (plan.is_pay_what_you_want) {
+    return chosenCentavos !== null && Number.isFinite(chosenCentavos) ? chosenCentavos : undefined;
+  }
+  return dueNow(plan);
+}
+
 function selectedLabel(
   plans: EventPlan[],
   planId: string,
@@ -950,9 +963,9 @@ function selectedLabel(
     if (chosenCentavos === null || !Number.isFinite(chosenCentavos)) {
       return 'Enter an amount to continue';
     }
-    return `Reserve my place — pay ${viewerMoney(chosenCentavos, plan.currency)} now`;
+    return `Reserve my place — pay ${payButtonMoney(chosenCentavos, plan.currency)} now`;
   }
-  return `Reserve my place — pay ${viewerMoney(dueNow(plan), plan.currency)} now`;
+  return `Reserve my place — pay ${payButtonMoney(dueNow(plan), plan.currency)} now`;
 }
 
 /**
