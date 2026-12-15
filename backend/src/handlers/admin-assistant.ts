@@ -20,15 +20,17 @@
  * Every question is stored with who asked it, and every tool call — the SQL
  * text, the log query, the file read — is stored on the run's `steps`. That is
  * the audit trail; there is no separate audit-log entry because nothing here
- * changes state.
+ * changes state. Those steps are never returned to the browser (toPublicRun).
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { getSupabase } from '../lib/supabase.js';
 import { ok, badRequest, unauthorized, notFound, serverError, isAdminCaller } from '../lib/http.js';
 import { adminActorFromEvent } from '../lib/audit.js';
+import { RUN_COLUMNS, toPublicRun } from '../lib/assistant/public-run.js';
 
 const lambda = new LambdaClient({});
+
 const MAX_QUESTION = 8000;
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -101,11 +103,11 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
       if (!UUID.test(conv[1]!)) return badRequest('bad id');
       const { data, error } = await supabase
         .from('assistant_runs')
-        .select('id, question, status, steps, answer, error, actor_label, created_at, finished_at, expense_draft, expense_draft_status, expense_id')
+        .select(RUN_COLUMNS)
         .eq('conversation_id', conv[1]!)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      return ok({ runs: data });
+      return ok({ runs: (data ?? []).map((r) => toPublicRun(r)) });
     }
 
     if (method === 'DELETE' && conv) {
@@ -124,12 +126,12 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
       if (!UUID.test(run[1]!)) return badRequest('bad id');
       const { data, error } = await supabase
         .from('assistant_runs')
-        .select('id, conversation_id, question, status, steps, answer, error, input_tokens, output_tokens, created_at, finished_at, expense_draft, expense_draft_status, expense_id')
+        .select(RUN_COLUMNS)
         .eq('id', run[1]!)
         .maybeSingle();
       if (error) throw error;
       if (!data) return notFound();
-      return ok({ run: data });
+      return ok({ run: toPublicRun(data) });
     }
 
     const draftRun = path.match(/\/admin\/assistant\/runs\/([^/]+)\/expense-draft$/);

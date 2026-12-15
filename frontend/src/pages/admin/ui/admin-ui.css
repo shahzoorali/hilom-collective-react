@@ -506,16 +506,6 @@ button.stat:hover { border-color: var(--forest); }
 .assistant-a__meta { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.5rem; }
 .assistant-thinking { color: var(--muted); font-size: 0.85rem; animation: assistant-pulse 1.4s ease-in-out infinite; }
 @keyframes assistant-pulse { 50% { opacity: 0.45; } }
-.assistant-steps { margin-bottom: 0.6rem; }
-.assistant-steps__toggle { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer; }
-.assistant-steps__list { list-style: none; margin: 0.4rem 0 0; padding: 0 0 0 0.25rem; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 0.25rem; }
-.assistant-steps__list li { display: flex; gap: 0.4rem; align-items: flex-start; padding-left: 0.5rem; font-size: 0.8rem; color: var(--ink-light); }
-.assistant-steps__list li > svg { flex: none; margin-top: 2px; color: var(--muted); }
-.assistant-steps__list li.is-error { color: #b23a24; }
-.assistant-steps__list details { min-width: 0; flex: 1; }
-.assistant-steps__list summary { cursor: pointer; list-style: none; }
-.assistant-steps__label { font-family: ui-monospace, 'Courier New', monospace; word-break: break-word; }
-.assistant-steps__list pre { white-space: pre-wrap; word-break: break-all; font-size: 0.74rem; background: var(--page); border-radius: 6px; padding: 0.5rem; margin: 0.3rem 0; max-height: 220px; overflow: auto; }
 .assistant-md { line-height: 1.6; font-size: 0.94rem; overflow-wrap: anywhere; }
 .assistant-md h1, .assistant-md h2, .assistant-md h3 { font-size: 1.02rem; margin: 1rem 0 0.4rem; }
 .assistant-md > :first-child { margin-top: 0; }
@@ -556,7 +546,6 @@ button.stat:hover { border-color: var(--forest); }
   .assistant-a__avatar { width: 26px; height: 26px; font-size: 0.75rem; }
   .assistant-md { font-size: 0.92rem; }
   .assistant-md table { font-size: 0.8rem; }
-  .assistant-steps__list pre { max-height: 160px; }
   .assistant-composer { padding: 0.5rem; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); gap: 0.4rem; }
   /* 16px stops iOS Safari zooming the page when the field is focused. */
   .assistant-composer textarea { flex: 1; width: auto; min-width: 0; font-size: 16px; padding: 0.55rem 0.65rem; }

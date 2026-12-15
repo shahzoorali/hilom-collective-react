@@ -19,7 +19,6 @@ import {
   listAssistantConversations,
   type AssistantConversation,
   type AssistantRun,
-  type AssistantStep,
 } from '../../lib/assistant';
 import { Icon } from './ui/Icon';
 import { ExpenseDraftCard } from './ExpenseDraftCard';
@@ -58,53 +57,9 @@ function Markdown({ source }: { source: string }) {
   );
 }
 
-const TOOL_ICON: Record<string, string> = {
-  query_db: 'box',
-  describe_schema: 'columns',
-  search_help: 'bulb',
-  list_files: 'file',
-  search_code: 'search',
-  read_file: 'file',
-  list_log_groups: 'activity',
-  query_logs: 'activity',
-  describe_infra: 'settings',
-  queue_depths: 'inbox',
-  moodle_call: 'cap',
-  paymongo_lookup: 'card',
-  draft_expense: 'clipboard',
-};
-
-function Steps({ steps, live }: { steps: AssistantStep[]; live: boolean }) {
-  const [open, setOpen] = useState(false);
-  if (steps.length === 0) return live ? <div className="assistant-thinking">Thinking…</div> : null;
-  const shown = live ? steps.slice(-4) : steps;
-  return (
-    <div className="assistant-steps">
-      {!live && (
-        <button type="button" className="assistant-steps__toggle" onClick={() => setOpen((o) => !o)}>
-          {open ? '▾' : '▸'} {steps.length} step{steps.length === 1 ? '' : 's'} ·{' '}
-          {(steps.reduce((t, s) => t + s.ms, 0) / 1000).toFixed(1)}s of tool time
-        </button>
-      )}
-      {(live || open) && (
-        <ol className="assistant-steps__list">
-          {shown.map((s, i) => (
-            <li key={i} className={s.ok ? '' : 'is-error'}>
-              <Icon name={TOOL_ICON[s.tool] ?? 'arrow'} size={14} />
-              <details>
-                <summary>
-                  <span className="assistant-steps__label">{s.label}</span>
-                  <span className="muted small"> {s.ms} ms{s.ok ? '' : ' · failed'}</span>
-                </summary>
-                <pre>{s.preview}</pre>
-              </details>
-            </li>
-          ))}
-          {live && <li className="assistant-thinking">Working…</li>}
-        </ol>
-      )}
-    </div>
-  );
+/** Admins see only that the assistant is working, never what it queried or read. */
+function Working({ live }: { live: boolean }) {
+  return live ? <div className="assistant-thinking">Working…</div> : null;
 }
 
 function RunView({ run, adminKey, onChange }: { run: AssistantRun; adminKey: string; onChange: (r: AssistantRun) => void }) {
@@ -120,7 +75,7 @@ function RunView({ run, adminKey, onChange }: { run: AssistantRun; adminKey: str
           H
         </div>
         <div className="assistant-a__body">
-          <Steps steps={run.steps ?? []} live={live} />
+          <Working live={live} />
           {run.status === 'done' && run.answer && (
             <>
               <Markdown source={run.answer} />
@@ -145,7 +100,7 @@ function RunView({ run, adminKey, onChange }: { run: AssistantRun; adminKey: str
               </div>
             </>
           )}
-          {run.status === 'error' && <div className="alert alert-error">Something went wrong: {run.error}</div>}
+          {run.status === 'error' && <div className="alert alert-error">{run.error ?? 'Something went wrong.'}</div>}
         </div>
       </div>
     </div>
@@ -189,7 +144,7 @@ export default function AssistantTab({ adminKey }: { adminKey: string }) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [runs.length, runs[runs.length - 1]?.status, runs[runs.length - 1]?.steps?.length]);
+  }, [runs.length, runs[runs.length - 1]?.status, runs[runs.length - 1]?.step_count]);
 
   const openConversation = async (id: string) => {
     setHistoryOpen(false);
@@ -242,7 +197,7 @@ export default function AssistantTab({ adminKey }: { adminKey: string }) {
       setDraft('');
       setRuns((rs) => [
         ...rs,
-        { id: runId, question: q, status: 'queued', steps: [], answer: null, error: null, created_at: new Date().toISOString(), finished_at: null },
+        { id: runId, question: q, status: 'queued', step_count: 0, answer: null, error: null, created_at: new Date().toISOString(), finished_at: null },
       ]);
       if (!conversationId) refreshList();
     } catch (e) {

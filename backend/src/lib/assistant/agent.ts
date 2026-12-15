@@ -16,6 +16,13 @@ import { TOOLS, runTool, toolLabel, readFileFromSnapshot, snapshotInfo } from '.
 
 export const MODEL_ID = process.env.ASSISTANT_MODEL_ID ?? 'global.moonshotai.kimi-k3';
 const MAX_TURNS = 30;
+/**
+ * Kimi K3 reasons before every turn, and that reasoning was most of the wall
+ * time: across 80 runs (Dec 2026) tools took 3% of it and the model the rest,
+ * at ~2,000 output tokens a run. 'low' keeps answers grounded (tools still do
+ * the work) while cutting reasoning tokens per turn. Override with the env var.
+ */
+const REASONING_EFFORT = process.env.ASSISTANT_REASONING_EFFORT ?? 'low';
 /** Older tool results are cut to this when stored, so long conversations stay cheap to replay. */
 const HISTORY_TOOL_RESULT_CHARS = 1500;
 
@@ -122,6 +129,7 @@ export async function runAgent(opts: {
   let outputTokens = 0;
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const turnStarted = Date.now();
     const res = await bedrock.send(
       new ConverseCommand({
         modelId: MODEL_ID,
@@ -129,8 +137,10 @@ export async function runAgent(opts: {
         messages,
         toolConfig: { tools: TOOLS.map((t) => t.spec) },
         inferenceConfig: { maxTokens: 16000 },
+        ...(REASONING_EFFORT !== 'default' ? { additionalModelRequestFields: { reasoning_effort: REASONING_EFFORT } } : {}),
       }),
     );
+    console.log('assistantTurn', JSON.stringify({ runId, turn, ms: Date.now() - turnStarted, out: res.usage?.outputTokens, stop: res.stopReason }));
     inputTokens += res.usage?.inputTokens ?? 0;
     outputTokens += res.usage?.outputTokens ?? 0;
     const out = res.output?.message;

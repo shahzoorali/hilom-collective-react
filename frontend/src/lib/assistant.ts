@@ -9,20 +9,13 @@ import { apiFetch } from './api';
 import { idToken } from './auth';
 import { adminActor } from './cms';
 
-export interface AssistantStep {
-  tool: string;
-  label: string;
-  ok: boolean;
-  ms: number;
-  preview: string;
-}
-
 export interface AssistantRun {
   id: string;
   conversation_id?: string;
   question: string;
   status: 'queued' | 'running' | 'done' | 'error';
-  steps: AssistantStep[];
+  /** How many tool steps the run has taken; the steps themselves never leave the backend. */
+  step_count: number;
   answer: string | null;
   error: string | null;
   actor_label?: string;
