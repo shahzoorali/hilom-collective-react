@@ -28,7 +28,8 @@ export const REGISTRATION_COLUMNS =
   'total_centavos, currency, price_override_centavos, price_override_reason, hold_expires_at, ' +
   'confirmed_at, flagged_at, flag_reason, cancellation_requested_at, cancellation_reason, ' +
   'cancellation_decided_at, cancellation_decision, cancelled_at, cancelled_by, refund_centavos, ' +
-  'refunded_at, refund_reference, admin_notes, covered_by_registration_id, created_at, updated_at';
+  'refunded_at, refund_reference, refund_closed_at, refund_closed_reason, refund_closed_by, ' +
+  'refund_waived_centavos, admin_notes, covered_by_registration_id, created_at, updated_at';
 
 export const CHARGE_COLUMNS =
   'id, registration_id, seq, label, is_deposit, amount_centavos, currency, due_at, status, paid_at, ' +
@@ -65,6 +66,10 @@ export interface RegistrationRow extends Record<string, unknown> {
   // Record<string, unknown> makes both an error.
   refund_centavos: number | null;
   refunded_at: string | null;
+  /** Closed as "No refund needed" (0081); the amount moved to refund_waived_centavos. */
+  refund_closed_at?: string | null;
+  refund_closed_reason?: string | null;
+  refund_waived_centavos?: number | null;
   cancellation_requested_at: string | null;
   cancellation_decided_at: string | null;
 }

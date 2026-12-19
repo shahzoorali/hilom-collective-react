@@ -996,6 +996,10 @@ export interface AdminRegistration {
   cancelled_at: string | null;
   refund_centavos: number | null;
   refunded_at: string | null;
+  refund_closed_at?: string | null;
+  refund_closed_reason?: string | null;
+  refund_closed_by?: string | null;
+  refund_waived_centavos?: number | null;
   admin_notes: string | null;
   created_at: string;
   charges: AdminCharge[];
@@ -1245,6 +1249,13 @@ export const adminMarkRefundSent = (adminKey: string, registrationId: string, re
   apiFetch<{ registrationId: string; refundedAt: string; reference: string }>(
     `/admin/registrations/${registrationId}/refund-sent`,
     adminInit(adminKey, 'POST', { reference }),
+  );
+
+/** Closes an owed event refund as "No refund needed". Records a reason; no refund is recorded. */
+export const adminCloseRefund = (adminKey: string, registrationId: string, reason: string) =>
+  apiFetch<{ id: string; closedAt: string; waivedCentavos: number }>(
+    `/admin/registrations/${registrationId}/close-refund`,
+    adminInit(adminKey, 'POST', { reason }),
   );
 
 export const adminOverridePrice = (

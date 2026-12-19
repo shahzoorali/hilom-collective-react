@@ -88,6 +88,8 @@ import {
   transfersFor,
 } from '../lib/registration-transfer.js';
 
+import { closeRefund, RefundClosureError } from '../lib/refund-closure.js';
+
 const conflict = (message: string) => json(409, { error: message });
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
@@ -171,6 +173,10 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
         );
       }
       if (path.endsWith('/refund-sent')) return await refundSent(registrationId, body, actor);
+      if (path.endsWith('/close-refund')) {
+        const closed = await closeRefund(await getSupabase(), 'event_registrations', registrationId, body.reason, actor);
+        return ok(closed);
+      }
       if (path.endsWith('/price-override')) return await priceOverride(registrationId, body, actor);
       if (path.endsWith('/cancel')) return await cancel(registrationId, body, actor);
       if (path.endsWith('/nudge')) return await nudge(registrationId, body, actor);
@@ -191,6 +197,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   } catch (err) {
     if (err instanceof TicketingValidationError) return badRequest(err.message);
     if (err instanceof TransferError) return json(err.status, { error: err.message });
+    if (err instanceof RefundClosureError) return json(err.status, { error: err.message });
     return serverError('adminRegistrations', err);
   }
 }
@@ -343,6 +350,9 @@ async function queue(query: Record<string, string | undefined>): Promise<APIGate
     decorated = decorated.filter(
       (r) => r.cancellation_requested_at !== null && r.cancellation_decided_at === null,
     );
+  } else if (query.refundsClosed === '1') {
+    // Closed as "No refund needed" (0081): kept for the audit trail.
+    decorated = decorated.filter((r) => r.refund_closed_at != null);
   } else if (query.refundsOwed === '1') {
     // Owed and not yet sent (0016's own predicate, mirrored here rather than
     // pushed into the query builder above — `queue()` already decorates in

@@ -25,11 +25,12 @@ import {
   adminUpdatePayout,
   adminListClassRegistrations,
   adminMarkClassRefundSent,
+  adminCloseClassRefund,
   type AdminFacilitator,
   type AdminPayout,
   type AdminClassRegistration,
 } from '../../lib/booking';
-import { adminListRegistrations, adminMarkRefundSent, type AdminRegistration } from '../../lib/cms';
+import { adminListRegistrations, adminMarkRefundSent, adminCloseRefund, type AdminRegistration } from '../../lib/cms';
 import { adminConfirm, adminToast } from './ui/feedback';
 import { downloadCsv } from './ui/DataTable';
 import { BarList } from './ui/Charts';
@@ -155,6 +156,7 @@ export default function PayoutsTab({ adminKey }: { adminKey: string }) {
           all when none is owed. */}
       <ClassRefundsPanel adminKey={adminKey} onError={setError} onDone={setNotice} />
       <EventRefundsPanel adminKey={adminKey} onError={setError} onDone={setNotice} />
+      <ClosedRefundsPanel adminKey={adminKey} refreshKey={notice} />
 
       <div className="panel">
         <h3 style={{ marginTop: 0, fontSize: '1.05rem' }}>New batch</h3>
@@ -363,6 +365,28 @@ function ClassRefundsPanel({
     }
   }
 
+  async function closeNoRefund(row: AdminClassRegistration) {
+    const reason = window.prompt(
+      `Close the ${money(row.refund_centavos ?? 0, row.currency)} refund for ${row.client_email} as "No refund needed"?\n\nNo refund is recorded as sent. Give the reason (kept with the closed item):`,
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      onError('A reason is required to close a refund as no refund needed.');
+      return;
+    }
+    setBusyId(row.id);
+    onError(null);
+    try {
+      await adminCloseClassRefund(adminKey, row.id, reason.trim());
+      reload();
+      onDone(`Refund for ${row.client_email} closed — no refund needed.`);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (!loaded || rows.length === 0) return null;
 
   return (
@@ -428,6 +452,14 @@ function ClassRefundsPanel({
                       title="Record that this refund has been sent"
                     >
                       {busyId === row.id ? '…' : 'Mark refunded'}
+                    </button>{' '}
+                    <button
+                      className="btn btn-ghost small"
+                      disabled={busyId === row.id}
+                      onClick={() => void closeNoRefund(row)}
+                      title="Close this item without refunding — records a reason, no refund is sent"
+                    >
+                      No refund needed
                     </button>
                   </td>
                 </tr>
@@ -495,6 +527,28 @@ function EventRefundsPanel({
     }
   }
 
+  async function closeNoRefund(row: AdminRegistration) {
+    const reason = window.prompt(
+      `Close the ${money(row.refund_centavos ?? 0, row.currency)} refund for ${row.registrant_email} as "No refund needed"?\n\nNo refund is recorded as sent. Give the reason (kept with the closed item):`,
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      onError('A reason is required to close a refund as no refund needed.');
+      return;
+    }
+    setBusyId(row.id);
+    onError(null);
+    try {
+      await adminCloseRefund(adminKey, row.id, reason.trim());
+      reload();
+      onDone(`Refund for ${row.registrant_email} closed — no refund needed.`);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (!loaded || rows.length === 0) return null;
 
   const total = rows.reduce((a, r) => a + (r.refund_centavos ?? 0), 0);
@@ -542,6 +596,14 @@ function EventRefundsPanel({
                     title="Record that this refund has been sent"
                   >
                     {busyId === row.id ? '…' : 'Mark refunded'}
+                  </button>{' '}
+                  <button
+                    className="btn btn-ghost small"
+                    disabled={busyId === row.id}
+                    onClick={() => void closeNoRefund(row)}
+                    title="Close this item without refunding — records a reason, no refund is sent"
+                  >
+                    No refund needed
                   </button>
                 </td>
               </tr>
@@ -550,6 +612,91 @@ function EventRefundsPanel({
         </table>
       </div>
     </div>
+  );
+}
+
+/**
+ * Refunds closed as "No refund needed" (0081), kept visible for the audit
+ * trail: status, reason, who closed it and what had been owed. Nothing here is
+ * counted as owed or as a refund. Renders nothing when there are none.
+ */
+function ClosedRefundsPanel({ adminKey, refreshKey }: { adminKey: string; refreshKey: string | null }) {
+  const [classRows, setClassRows] = useState<AdminClassRegistration[]>([]);
+  const [eventRows, setEventRows] = useState<AdminRegistration[]>([]);
+
+  useEffect(() => {
+    adminListClassRegistrations(adminKey, false, true)
+      .then((r) => setClassRows(r.registrations))
+      .catch(() => setClassRows([]));
+    adminListRegistrations(adminKey, { refundsClosed: '1' })
+      .then(setEventRows)
+      .catch(() => setEventRows([]));
+  }, [adminKey, refreshKey]);
+
+  const date = (iso: string | null | undefined) =>
+    iso ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(iso)) : '—';
+
+  const items = [
+    ...classRows.map((r) => ({
+      id: r.id,
+      who: r.client_email,
+      what: r.facilitator_class_sessions?.facilitator_classes?.title ?? 'Class',
+      waived: r.refund_waived_centavos ?? 0,
+      currency: r.currency,
+      at: r.refund_closed_at ?? null,
+      by: r.refund_closed_by ?? null,
+      reason: r.refund_closed_reason ?? null,
+    })),
+    ...eventRows.map((r) => ({
+      id: r.id,
+      who: r.registrant_email,
+      what: r.events?.title ?? 'Event',
+      waived: r.refund_waived_centavos ?? 0,
+      currency: r.currency,
+      at: r.refund_closed_at ?? null,
+      by: r.refund_closed_by ?? null,
+      reason: r.refund_closed_reason ?? null,
+    })),
+  ].sort((a, b) => Date.parse(b.at ?? '') - Date.parse(a.at ?? ''));
+
+  if (items.length === 0) return null;
+
+  return (
+    <details className="panel">
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+        Closed – No Refund Needed ({items.length})
+      </summary>
+      <p className="small muted">
+        Closed without a refund being sent. Not counted as owed and not recorded as a refund.
+      </p>
+      <div style={{ overflowX: 'auto' }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Who</th>
+              <th>Item</th>
+              <th style={{ textAlign: 'right' }}>Was owed</th>
+              <th>Reason</th>
+              <th>Closed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id}>
+                <td className="small">{i.who}</td>
+                <td className="small">{i.what}</td>
+                <td className="small" style={{ textAlign: 'right' }}>{money(i.waived, i.currency)}</td>
+                <td className="small">{i.reason ?? '—'}</td>
+                <td className="small">
+                  {date(i.at)}
+                  {i.by && <div className="muted">{i.by}</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
@@ -577,7 +724,7 @@ function PayoutSummary({ payouts, onMarkPaid }: { payouts: AdminPayout[]; onMark
   const sum = (rows: AdminPayout[]) => rows.reduce((a, p) => a + p.net_centavos, 0);
 
   return (
-    <div className="panel" style={{ margin: '1.25rem 0' }}>
+    <div className="panel" style={{ marginTop: '1.25rem', marginBottom: '1.25rem' }}>
       <div className="stat-grid" style={{ marginBottom: '1rem' }}>
         <div className="stat stat--attention">
           <span className="stat__label">Approved, to send</span>

@@ -49,6 +49,7 @@ import { refundForCancellation } from '../lib/booking-domain.js';
 import { refundOwed, reviewsAwaitingModeration } from '../lib/admin-queues.js';
 import { validateProfile, FacilitatorInputError } from '../lib/facilitator-input.js';
 import { adminActorFromEvent, recordAudit, type AuditActor } from '../lib/audit.js';
+import { closeRefund, RefundClosureError } from '../lib/refund-closure.js';
 import {
   TransferError,
   classTransferOptions,
@@ -1565,6 +1566,7 @@ async function updatePayout(
 const CLASS_REGISTRATION_COLUMNS =
   'id, session_id, facilitator_id, client_email, client_name, status, seat_no, ' +
   'price_centavos, currency, refund_centavos, refunded_at, refund_reference, ' +
+  'refund_closed_at, refund_closed_reason, refund_closed_by, refund_waived_centavos, ' +
   'cancelled_at, cancelled_by, cancellation_reason, payout_id, created_at';
 
 async function withTransferErrors(
@@ -1592,6 +1594,16 @@ async function classRegistrations(
     return await markClassRefundSent(supabase, registrationId, parseBody(event), actor);
   }
 
+  // "No refund needed" (0081).
+  if (registrationId && path.endsWith('/close-refund') && method === 'POST') {
+    try {
+      return ok(await closeRefund(supabase, 'class_registrations', registrationId, parseBody(event).reason, actor));
+    } catch (err) {
+      if (err instanceof RefundClosureError) return json(err.status, { error: err.message });
+      throw err;
+    }
+  }
+
   // Participant transfer / rescheduling (0080).
   if (registrationId && path.endsWith('/transfer-options') && method === 'GET') {
     return await withTransferErrors(async () =>
@@ -1613,6 +1625,7 @@ async function classRegistrations(
   if (method !== 'GET') return badRequest(`Unsupported method ${method}`);
 
   const owedOnly = (event.queryStringParameters?.owed ?? '') === 'true';
+  const closedOnly = (event.queryStringParameters?.closed ?? '') === 'true';
 
   let query = supabase
     .from('class_registrations')
@@ -1629,6 +1642,9 @@ async function classRegistrations(
     // on for a week is the urgent one, and the help centre tells them to chase
     // us at exactly that point.
     query = refundOwed(query).order('cancelled_at', { ascending: true });
+  } else if (closedOnly) {
+    // Closed as "No refund needed" (0081), newest first, for the audit trail.
+    query = query.not('refund_closed_at', 'is', null).order('refund_closed_at', { ascending: false });
   }
 
   // The embedded relations defeat PostgREST's inferred row type, as on every

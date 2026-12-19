@@ -526,6 +526,8 @@ export class HilomMarketplaceStack extends cdk.Stack {
       // Group class registrations and their refund queue (0051).
       ['/admin/class-registrations', [GET]],
       ['/admin/class-registrations/{registrationId}/refund', [POST]],
+      // "No refund needed" (0081).
+      ['/admin/class-registrations/{registrationId}/close-refund', [POST]],
       // Participant transfer / rescheduling (0080).
       ['/admin/class-registrations/{registrationId}/transfer-options', [GET]],
       ['/admin/class-registrations/{registrationId}/transfer', [POST]],
@@ -557,6 +559,7 @@ export class HilomMarketplaceStack extends cdk.Stack {
       ['/admin/registrations/{registrationId}/cancellation-decision', [POST]],
       ['/admin/registrations/{registrationId}/refund-assessment', [GET]],
       ['/admin/registrations/{registrationId}/refund-sent', [POST]],
+      ['/admin/registrations/{registrationId}/close-refund', [POST]],
       ['/admin/registrations/{registrationId}/price-override', [POST]],
       ['/admin/registrations/{registrationId}/nudge', [POST]],
       ['/admin/registrations/{registrationId}/transfer', [POST]],

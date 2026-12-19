@@ -40,6 +40,17 @@ function jsonAuthHeaders(): Record<string, string> {
   return { ...authHeaders(), 'Content-Type': 'application/json' };
 }
 
+/** Closes an owed class refund as "No refund needed". Records a reason; no refund is recorded. */
+export const adminCloseClassRefund = (adminKey: string, registrationId: string, reason: string) =>
+  apiFetch<{ id: string; closedAt: string; waivedCentavos: number }>(
+    `/admin/class-registrations/${encodeURIComponent(registrationId)}/close-refund`,
+    {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    },
+  );
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -867,6 +878,11 @@ export interface AdminClassRegistration {
   refund_centavos: number | null;
   refunded_at: string | null;
   refund_reference: string | null;
+  /** Closed as "No refund needed" (0081): the amount moves to refund_waived_centavos. */
+  refund_closed_at?: string | null;
+  refund_closed_reason?: string | null;
+  refund_closed_by?: string | null;
+  refund_waived_centavos?: number | null;
   cancelled_at: string | null;
   cancelled_by: string | null;
   cancellation_reason: string | null;
@@ -882,9 +898,9 @@ export interface AdminClassRegistration {
 }
 
 /** `owed` narrows to the refund queue: owed and not yet sent. */
-export const adminListClassRegistrations = (adminKey: string, owed = false) =>
+export const adminListClassRegistrations = (adminKey: string, owed = false, closed = false) =>
   apiFetch<{ registrations: AdminClassRegistration[]; owedTotalCentavos: number }>(
-    `/admin/class-registrations${owed ? '?owed=true' : ''}`,
+    `/admin/class-registrations${owed ? '?owed=true' : closed ? '?closed=true' : ''}`,
     { headers: { 'x-admin-key': adminKey } },
   );
 
