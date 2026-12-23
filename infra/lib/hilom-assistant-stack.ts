@@ -1,5 +1,5 @@
 /**
- * Admin assistant: a read-only chatbot in the admin panel (Kimi K3 on Bedrock)
+ * Admin assistant: a read-only chatbot in the admin panel (Kimi K3.1 on Bedrock)
  * that can read the database, the code, the logs, the deployed stacks, Moodle
  * and PayMongo. See docs/admin-assistant.md.
  *
@@ -38,7 +38,7 @@ export interface HilomAssistantStackProps extends HilomCommonProps {
   readonly httpApiId: string;
 }
 
-export const ASSISTANT_MODEL_ID = 'global.moonshotai.kimi-k3';
+export const ASSISTANT_MODEL_ID = 'global.moonshotai.kimi-k3.1';
 
 const TEXT_FILE = /\.(ts|tsx|js|mjs|cjs|json|sql|md|css|html|php|sh|yml|yaml|toml|txt)$/i;
 const SKIP = /(^|\/)(package-lock\.json|node_modules\/|dist\/|cdk\.out\/)|\.d\.ts$|^infra\/(bin|lib)\/.*\.js$/;
@@ -131,8 +131,8 @@ export class HilomAssistantStack extends cdk.Stack {
         actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
         resources: [
           `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${ASSISTANT_MODEL_ID}`,
-          'arn:aws:bedrock:*::foundation-model/moonshotai.kimi-k3*',
-          'arn:aws:bedrock:::foundation-model/moonshotai.kimi-k3*',
+          'arn:aws:bedrock:*::foundation-model/moonshotai.kimi-k3.1*',
+          'arn:aws:bedrock:::foundation-model/moonshotai.kimi-k3.1*',
         ],
       }),
     );

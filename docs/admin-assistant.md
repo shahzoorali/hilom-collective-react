@@ -2,7 +2,7 @@
 
 A read-only chatbot at **/admin/assistant** that answers questions about the whole
 platform: live data, how features work in code, payments, enrollments, logs, infra and
-the Help Centre. Model: **Kimi K3 on Amazon Bedrock** (`global.moonshotai.kimi-k3`).
+the Help Centre. Model: **Kimi K3.1 on Amazon Bedrock** (`global.moonshotai.kimi-k3.1`).
 
 ## What it can read
 
@@ -58,4 +58,4 @@ Rotate the DB password: `alter role hilom_assistant_ro password '…'` then upda
   `SNAPSHOT_FILE=infra/cdk.out/asset.<hash>.gz npx tsx scripts/assistant-ask.ts "question"`
 - Usage/cost: `select date(created_at), count(*), sum(input_tokens), sum(output_tokens) from assistant_runs group by 1 order by 1 desc;`
 - Switch model: change `ASSISTANT_MODEL_ID` in the stack (any Bedrock Converse model with tool use).
-- Kimi K3 is a **global** inference profile: requests may be processed outside ap-southeast-1.
+- Kimi K3.1 is a **global** inference profile: requests may be processed outside ap-southeast-1.

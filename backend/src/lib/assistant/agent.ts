@@ -1,5 +1,5 @@
 /**
- * The admin assistant's agent loop: Kimi K3 on Bedrock (Converse API), tool
+ * The admin assistant's agent loop: Kimi K3.1 on Bedrock (Converse API), tool
  * calls executed here, progress written to the run row after every step so the
  * browser can show what the assistant is doing while it works.
  */
@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { TOOLS, runTool, toolLabel, readFileFromSnapshot, snapshotInfo } from './tools.js';
 
 
-export const MODEL_ID = process.env.ASSISTANT_MODEL_ID ?? 'global.moonshotai.kimi-k3';
+export const MODEL_ID = process.env.ASSISTANT_MODEL_ID ?? 'global.moonshotai.kimi-k3.1';
 const MAX_TURNS = 30;
 /**
  * Kimi K3 reasons before every turn, and that reasoning was most of the wall
